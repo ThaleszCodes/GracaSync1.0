@@ -453,7 +453,7 @@ function App() {
     );
   const nav: [string, string, typeof Home][] = [
     ["home", "Início", Home],
-    ["events", "Agenda", CalendarDays],
+    ["events", "Eventos", CalendarDays],
     ["ministries", "Ministérios", HeartHandshake],
     ["tasks", "Voluntariado", ClipboardList],
     ["cells", "Células", MapPin],
@@ -469,7 +469,7 @@ function App() {
     prayers: "Pedidos de oração",
     help: "Como podemos ajudar?",
     accessibility: "Acessibilidade",
-    events: "Agenda da igreja",
+    events: "Eventos e Cultos",
     event: "Nosso encontro",
     ministries: "Encontre seu lugar para servir",
     tasks: manager ? "Organize o voluntariado" : "Meu voluntariado",
@@ -637,10 +637,10 @@ function App() {
                 <details open>
                   <summary>Como participar de um ministério?</summary>
                   <p>
-                    Abra Servir e toque em Quero servir · Conversar. O WhatsApp
-                    dos pastores será aberto para você conversar e enviar sua
-                    mensagem. A liderança acompanha e confirma a participação;
-                    não há entrada automática.
+                    Abra Mais → Servir e toque em Quero servir · Conversar. O
+                    WhatsApp dos pastores será aberto para você conversar e
+                    enviar sua mensagem. A liderança acompanha e confirma a
+                    participação; não há entrada automática.
                   </p>
                 </details>
                 <details>
@@ -1115,11 +1115,8 @@ function App() {
         {tabs.map(([p, label, Icon]) => {
           const active =
             page === p ||
-            (p === "ministries" && page === "tasks") ||
             (p === "more" &&
-              !["home", "church", "ministries", "tasks", "community"].includes(
-                page,
-              ));
+              !["home", "church", "events", "community"].includes(page));
           const TabIcon = p === "home" ? HomeIcon : Icon;
           return (
             <button

@@ -195,7 +195,6 @@ test("novo sistema em todas as áreas administrativas e desktop", async ({
   await page.setViewportSize({ width: 1280, height: 900 });
   await setup(page, "admin");
   for (const label of [
-    "Agenda",
     "Células",
     "Minhas atividades",
     "Pessoas e cargos",
@@ -227,6 +226,7 @@ test("processo pastoral, contato ausente e jornada encontro-serviço", async ({
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await setup(page, "member", "5553999999999");
+  await page.getByRole("button", { name: "Mais", exact: true }).click();
   await page.getByRole("button", { name: "Servir", exact: true }).click();
   const link = page.getByRole("link", { name: "Quero servir · Conversar" });
   await expect(link).toHaveAttribute(
@@ -272,6 +272,7 @@ test("contato não configurado não permite entrada nem inventa WhatsApp", async
   page,
 }) => {
   await setup(page);
+  await page.getByRole("button", { name: "Mais", exact: true }).click();
   await page.getByRole("button", { name: "Servir", exact: true }).click();
   await expect(
     page.getByText(/WhatsApp pastoral ainda não foi configurado/),

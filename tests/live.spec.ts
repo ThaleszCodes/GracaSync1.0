@@ -35,6 +35,7 @@ test("fluxo real: criar igreja, ministério, evento, financeiro e entrada de vis
   await expect(
     page.getByRole("heading", { name: "Você faz parte desta família." }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Mais", exact: true }).click();
   await page.getByRole("button", { name: "Servir", exact: true }).click();
   await page
     .getByRole("button", { name: "Criar ministério", exact: true })
@@ -47,8 +48,7 @@ test("fluxo real: criar igreja, ministério, evento, financeiro e entrada de vis
   await expect(
     page.getByRole("heading", { name: "Obreiros de teste" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Mais", exact: true }).click();
-  await page.getByRole("button", { name: "Agenda", exact: true }).click();
+  await page.getByRole("button", { name: "Eventos", exact: true }).click();
   await page.getByRole("button", { name: "Adicionar", exact: true }).click();
   await page.getByLabel("Nome do encontro").fill("Encontro de teste");
   await page.getByLabel("Data e horário").fill("2027-01-03T19:00");
@@ -111,8 +111,7 @@ test("fluxo real: criar igreja, ministério, evento, financeiro e entrada de vis
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBeTruthy();
-  await visitor.getByRole("button", { name: "Mais" }).click();
-  await visitor.getByRole("button", { name: "Agenda", exact: true }).click();
+  await visitor.getByRole("button", { name: "Eventos", exact: true }).click();
   await visitor.getByRole("button", { name: "Confirmar presença" }).click();
   await expect(
     visitor.getByRole("button", { name: "Confirmado · Cancelar" }),

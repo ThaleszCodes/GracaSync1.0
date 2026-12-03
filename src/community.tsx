@@ -3,7 +3,6 @@ import {
   Moon,
   CalendarDays,
   Church,
-  Heart,
   HeartHandshake,
   Users,
   MoreHorizontal,
@@ -33,7 +32,7 @@ export function Dove() {
 export const tabs: [string, string, typeof Church][] = [
   ["home", "Início", Church],
   ["church", "Igreja", Church],
-  ["ministries", "Servir", Heart],
+  ["events", "Eventos", CalendarDays],
   ["community", "Comunidade", Users],
   ["more", "Mais", MoreHorizontal],
 ];
@@ -51,7 +50,6 @@ export function MoreView({
     {
       title: "Comunidade",
       items: [
-        ["events", "Agenda", CalendarDays],
         ["cells", "Células", Users],
         ["prayers", "Pedidos de oração", HandHeart],
       ],
@@ -59,7 +57,7 @@ export function MoreView({
     {
       title: "Voluntariado",
       items: [
-        ["ministries", "Meu ministério", HeartHandshake],
+        ["ministries", "Servir", HeartHandshake],
         ["tasks", "Minhas atividades", ClipboardList],
       ],
     },
@@ -189,7 +187,7 @@ export function HomeView({
     ["church", "Minha igreja", Church],
     ["ministries", "Quero servir", HeartHandshake],
     ["prayers", "Oração", HandHeart],
-    ["events", "Agenda", CalendarDays],
+    ["events", "Eventos", CalendarDays],
   ];
   return (
     <div className="family-home">

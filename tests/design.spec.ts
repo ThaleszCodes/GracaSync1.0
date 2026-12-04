@@ -59,6 +59,15 @@ async function setup(page: Page, role = "member", phone = "") {
   await page.route("https://oywdpselqqzvfqmwnfxv.supabase.co/**", async (r) => {
     const path = new URL(r.request().url()).pathname,
       table = path.split("/").at(-1);
+    if (path.startsWith("/storage/")) {
+      const png =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+      return r.fulfill({
+        status: 200,
+        contentType: "image/png",
+        body: Buffer.from(png, "base64"),
+      });
+    }
     const fixtures: any = {
       event_responses: state.responses,
       tasks: state.tasks,
@@ -101,6 +110,15 @@ async function setup(page: Page, role = "member", phone = "") {
           title: "Há um lugar para você",
           body: "Esperamos você e sua família neste domingo. 💙",
           created_at: "2026-01-01T12:00:00Z",
+        },
+        {
+          id: "n2",
+          title: "Culto de louvor",
+          body: "Venha **celebrar** conosco. Detalhes em https://example.com",
+          author_name: "Pastor Thiago",
+          ministry_id: "m1",
+          images: [{ path: `${cid}/announcements/a.webp` }],
+          created_at: "2026-01-02T12:00:00Z",
         },
       ],
       ministries: [
@@ -146,6 +164,24 @@ async function setup(page: Page, role = "member", phone = "") {
     page.getByRole("heading", { name: "Você faz parte desta família." }),
   ).toBeVisible();
 }
+test("feed de avisos: mais recente primeiro, collab e fotos", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page);
+  const posts = page.locator(".community-feed .feed-post");
+  await expect(posts).toHaveCount(2);
+  await expect(posts.first().locator("h3")).toHaveText("Culto de louvor");
+  await expect(
+    posts.first().locator(".post-author strong"),
+  ).toHaveText("Pastor Thiago");
+  await expect(posts.first().locator(".collab-chip")).toContainText("Obreiros");
+  await expect(posts.first().locator(".post-images img")).toHaveCount(1);
+  await expect(
+    posts.first().locator(".rich-body strong"),
+  ).toHaveText("celebrar");
+  await expect(posts.nth(1).locator("h3")).toHaveText("Há um lugar para você");
+});
 test("home e Mais aprovados, acessibilidade e links reais no mobile", async ({
   page,
 }) => {

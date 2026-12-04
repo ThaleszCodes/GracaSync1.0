@@ -17,7 +17,39 @@ import {
   MapPin,
   Settings,
 } from "lucide-react";
+import { supabase as db } from "./supabase";
 type R = Record<string, any>;
+
+export function publicImageUrl(path: string) {
+  return db.storage.from("church-branding").getPublicUrl(path).data.publicUrl;
+}
+
+// Renders **negrito**, *itálico* and bare links. Everything is escaped first,
+// so the resulting HTML is safe to inject.
+export function richBody(text: string) {
+  const esc = text.replace(/[&<>"']/g, (c) =>
+    ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    })[c] as string,
+  );
+  return esc
+    .split(/\n{2,}/)
+    .filter((par) => par.trim())
+    .map((par) =>
+      par
+        .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
+        .replace(
+          /(https?:\/\/[^\s<]+)/g,
+          '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>',
+        )
+        .replace(/\n/g, "<br/>"),
+    );
+}
 export function Dove() {
   return (
     <svg className="dove" viewBox="0 0 48 44" aria-hidden="true">
@@ -124,13 +156,19 @@ export function MoreView({
 }
 export function Feed({
   announcements,
+  ministries = [],
   church,
   manager,
   actions,
   add,
   compact = false,
 }: R) {
-  const list = compact ? announcements.slice(0, 2) : announcements;
+  const list = [...announcements]
+    .sort(
+      (x: R, y: R) =>
+        new Date(y.created_at).getTime() - new Date(x.created_at).getTime(),
+    )
+    .slice(0, compact ? 2 : undefined);
   return (
     <section className="community-feed">
       {!compact && manager && (
@@ -141,27 +179,64 @@ export function Feed({
       {!list.length ? (
         <p className="quiet-empty">Os avisos da sua igreja aparecerão aqui.</p>
       ) : (
-        list.map((a: R) => (
-          <article className="feed-post" key={a.id}>
-            <div className="post-author">
-              <span className="avatar">
-                <Church size={21} />
-              </span>
-              <div>
-                <strong>{church?.name}</strong>
-                <small>
-                  {new Date(a.created_at).toLocaleDateString("pt-BR", {
-                    day: "numeric",
-                    month: "short",
-                  })}
-                </small>
+        list.map((a: R) => {
+          const images: R[] = Array.isArray(a.images)
+            ? a.images.filter((i: R) => i?.path)
+            : [];
+          const ministry = ministries.find((m: R) => m.id === a.ministry_id);
+          const author = a.author_name || church?.name || "Igreja";
+          return (
+            <article className="feed-post" key={a.id}>
+              <div className="post-author">
+                <span className="avatar" aria-hidden="true">
+                  {a.author_name ? (
+                    author.charAt(0).toUpperCase()
+                  ) : (
+                    <Church size={21} />
+                  )}
+                </span>
+                <div>
+                  <strong>{author}</strong>
+                  <small>
+                    {new Date(a.created_at).toLocaleDateString("pt-BR", {
+                      day: "numeric",
+                      month: "short",
+                    })}
+                  </small>
+                </div>
+                {ministry && (
+                  <span className="collab-chip" title="Publicado com este ministério">
+                    <HeartHandshake size={14} />
+                    {ministry.name}
+                  </span>
+                )}
               </div>
-            </div>
-            <h3>{a.title}</h3>
-            <p className="prewrap">{a.body}</p>
-            {manager && actions("announcements", a)}
-          </article>
-        ))
+              <h3>{a.title}</h3>
+              {images.length > 0 && (
+                <div
+                  className={
+                    "post-images" + (images.length === 1 ? " single" : "")
+                  }
+                >
+                  {images.slice(0, 6).map((img: R) => (
+                    <img
+                      key={img.path}
+                      src={publicImageUrl(img.path)}
+                      alt={a.title}
+                      loading="lazy"
+                    />
+                  ))}
+                </div>
+              )}
+              <p className="rich-body">
+                {richBody(a.body).map((html, i) => (
+                  <span key={i} dangerouslySetInnerHTML={{ __html: html }} />
+                ))}
+              </p>
+              {manager && actions("announcements", a)}
+            </article>
+          );
+        })
       )}
     </section>
   );
@@ -173,6 +248,7 @@ export function HomeView({
   church,
   nextEvents,
   announcements,
+  ministries,
   manager,
   go,
   actions,
@@ -273,6 +349,7 @@ export function HomeView({
       </div>
       <Feed
         announcements={announcements}
+        ministries={ministries}
         church={church}
         manager={manager}
         actions={actions}

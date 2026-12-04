@@ -27,9 +27,18 @@ import {
 import { supabase as db } from "./supabase";
 import type { Session } from "@supabase/supabase-js";
 import "./style.css";
-import { Dove, MoreView, HomeView, Feed, ChurchView, tabs } from "./community";
+import {
+  Dove,
+  MoreView,
+  HomeView,
+  Feed,
+  ChurchView,
+  tabs,
+  publicImageUrl,
+} from "./community";
 import "./family.css";
 import { Serving, EventJourney, ChurchCareSettings } from "./care";
+import { prepareImage } from "./images";
 type Row = Record<string, any>;
 const roles: Row = {
   member: "Participante",
@@ -308,6 +317,8 @@ function App() {
     window.scrollTo(0, 0);
   };
   const mutate = async (t: string, payload: Row, id?: string) => {
+    if (t === "announcements" && !id)
+      payload.author_name = profile?.full_name || "";
     await result(
       id
         ? db.from(t).update(payload).eq("id", id).eq("church_id", cid)
@@ -540,6 +551,7 @@ function App() {
                 tasks={rows("tasks")}
                 responses={rows("event_responses")}
                 announcements={rows("announcements")}
+                ministries={rows("ministries")}
                 manager={manager}
                 go={changePage}
                 actions={actions}
@@ -567,6 +579,7 @@ function App() {
             {page === "community" && (
               <Feed
                 announcements={rows("announcements")}
+                ministries={rows("ministries")}
                 church={church}
                 manager={manager}
                 actions={actions}
@@ -1145,6 +1158,8 @@ function App() {
           save={(payload: Row) =>
             act(() => mutate(modal.table, payload, modal.row?.id))
           }
+          cid={cid}
+          setError={setError}
         />
       )}
     </div>
@@ -1681,6 +1696,8 @@ const specs: Record<
     fields: [
       ["title", "Título", "text", true],
       ["body", "Mensagem", "textarea", true],
+      ["ministry_id", "Ministério (collab)", "ministry"],
+      ["images", "Fotos", "images"],
     ],
   },
   events: {
@@ -1730,6 +1747,11 @@ const specs: Record<
     ],
   },
 };
+const hints: Row = {
+  announcements: {
+    body: "Dica: **negrito**, *itálico* e links viram formatação. Linha vazia separa parágrafos.",
+  },
+};
 function Editor({
   table,
   row,
@@ -1740,8 +1762,23 @@ function Editor({
   busy,
   close,
   save,
+  cid,
+  setError,
 }: any) {
   const s = specs[table];
+  const [kept, setKept] = useState<Row[]>(
+    table === "announcements" && Array.isArray(row?.images)
+      ? row.images.filter((i: Row) => i?.path)
+      : [],
+  );
+  const [fresh, setFresh] = useState<{ file: File; url: string }[]>([]);
+  const [preparing, setPreparing] = useState(false);
+  const freshRef = useRef<{ file: File; url: string }[]>([]);
+  freshRef.current = fresh;
+  useEffect(
+    () => () => freshRef.current.forEach((f) => URL.revokeObjectURL(f.url)),
+    [],
+  );
   useEffect(() => {
     const previous = document.activeElement as HTMLElement;
     document.body.style.overflow = "hidden";
@@ -1782,8 +1819,9 @@ function Editor({
         </div>
       )}
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
+          if (preparing) return;
           const raw = Object.fromEntries(new FormData(e.currentTarget)),
             payload: Row = { ...raw };
           if (table === "events")
@@ -1793,6 +1831,41 @@ function Editor({
             payload.assigned_to = raw.assigned_to || null;
             payload.ministry_id = raw.ministry_id || null;
             payload.event_id = raw.event_id || null;
+          }
+          if (table === "announcements") {
+            payload.ministry_id = raw.ministry_id || null;
+            payload.images = [...kept];
+            if (fresh.length) {
+              setPreparing(true);
+              try {
+                for (const [i, pick] of fresh.entries()) {
+                  const prep = await prepareImage(pick.file);
+                  const base = `${cid}/announcements/${crypto.randomUUID()}-${i}`;
+                  const put = async (path: string, blob: Blob) => {
+                    const r = await db.storage
+                      .from("church-branding")
+                      .upload(path, blob, {
+                        contentType: blob.type,
+                        upsert: false,
+                      });
+                    if (r.error) throw r.error;
+                  };
+                  await put(`${base}.${prep.main.ext}`, prep.main.blob);
+                  await put(`${base}-t.${prep.thumb.ext}`, prep.thumb.blob);
+                  payload.images.push({
+                    path: `${base}.${prep.main.ext}`,
+                    thumb: `${base}-t.${prep.thumb.ext}`,
+                    w: prep.main.width,
+                    h: prep.main.height,
+                  });
+                }
+              } catch (uploadError) {
+                setError(err(uploadError));
+                setPreparing(false);
+                return;
+              }
+              setPreparing(false);
+            }
           }
           save(payload);
         }}
@@ -1809,7 +1882,67 @@ function Editor({
           }
           return (
             <Field key={name} label={label}>
-              {type === "textarea" ? (
+              {type === "images" ? (
+                <div className="image-picker">
+                  {kept.map((img, i) => (
+                    <div className="image-thumb" key={img.path}>
+                      <img src={publicImageUrl(img.path)} alt="" />
+                      <button
+                        className="thumb-remove"
+                        type="button"
+                        aria-label="Remover foto"
+                        onClick={() => setKept(kept.filter((_, j) => j !== i))}
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  ))}
+                  {fresh.map((pick, i) => (
+                    <div className="image-thumb" key={pick.url}>
+                      <img src={pick.url} alt="" />
+                      <button
+                        className="thumb-remove"
+                        type="button"
+                        aria-label="Remover foto"
+                        onClick={() => {
+                          URL.revokeObjectURL(pick.url);
+                          setFresh(fresh.filter((_, j) => j !== i));
+                        }}
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  ))}
+                  {kept.length + fresh.length < 6 && (
+                    <label className="image-add">
+                      <Plus size={20} />
+                      <span>Adicionar</span>
+                      <small>JPG, PNG ou WebP</small>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        multiple
+                        hidden
+                        onChange={(e) => {
+                          const room = 6 - kept.length - fresh.length;
+                          const picks = Array.from(e.target.files || []).slice(
+                            0,
+                            Math.max(0, room),
+                          );
+                          setFresh((cur) => [
+                            ...cur,
+                            ...picks.map((file) => ({
+                              file,
+                              url: URL.createObjectURL(file),
+                            })),
+                          ]);
+                          e.currentTarget.value = "";
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
+              ) : type === "textarea" ? (
                 <textarea
                   name={name}
                   defaultValue={value}
@@ -1852,6 +1985,9 @@ function Editor({
                   maxLength={type === "text" ? 160 : undefined}
                 />
               )}
+              {hints[table]?.[name] && (
+                <small className="field-hint">{hints[table][name]}</small>
+              )}
             </Field>
           );
         })}
@@ -1864,7 +2000,7 @@ function Editor({
           >
             Cancelar
           </button>
-          <button disabled={busy}>{busy ? "Salvando…" : "Salvar"}</button>
+          <button disabled={busy || preparing}>{busy || preparing ? "Salvando…" : "Salvar"}</button>
         </div>
       </form>
     </dialog>

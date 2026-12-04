@@ -4,7 +4,18 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!assets/|sw.js|manifest.webmanifest|icon).*)",
+      "source": "/p/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*([Ww]hats[Aa]pp|[Tt]elegram[Bb]ot|facebookexternalhit|[Ff]acebot|[Tt]witterbot|[Ll]inked[Ii]n[Bb]ot|[Ss]lackbot|[Dd]iscordbot|[Pp]interest|[Gg]ooglebot|bingbot|[Aa]pplebot|[Ss]kype[Uu]ri[Pp]review|[Vv]k[Ss]hare).*"
+        }
+      ],
+      "destination": "/api/og?id=:id"
+    },
+    {
+      "source": "/((?!api/|assets/|sw.js|manifest.webmanifest|icon).*)",
       "destination": "/index.html"
     }
   ],

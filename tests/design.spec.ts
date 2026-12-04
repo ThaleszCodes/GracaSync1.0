@@ -41,6 +41,8 @@ async function setup(page: Page, role = "member", phone = "") {
   );
   const state: any = {
     responses: [],
+    reactions: [],
+    comments: [],
     tasks: [
       {
         id: "t1",
@@ -70,6 +72,8 @@ async function setup(page: Page, role = "member", phone = "") {
     }
     const fixtures: any = {
       event_responses: state.responses,
+      announcement_reactions: state.reactions,
+      announcement_comments: state.comments,
       tasks: state.tasks,
       profiles: [
         {
@@ -147,6 +151,71 @@ async function setup(page: Page, role = "member", phone = "") {
       state.responses = [];
       return r.fulfill({ status: 204 });
     }
+    if (table === "announcement_reactions") {
+      const method = r.request().method();
+      if (method === "POST") {
+        const body = r.request().postDataJSON();
+        state.reactions.push({
+          ...body,
+          user_id: uid,
+          created_at: new Date().toISOString(),
+        });
+        return r.fulfill({ status: 201, json: [] });
+      }
+      if (method === "PATCH") {
+        const body = r.request().postDataJSON();
+        state.reactions = state.reactions.map((x: any) => ({
+          ...x,
+          kind: body.kind,
+        }));
+        return r.fulfill({ status: 204 });
+      }
+      if (method === "DELETE") {
+        state.reactions = [];
+        return r.fulfill({ status: 204 });
+      }
+    }
+    if (table === "announcement_comments") {
+      const method = r.request().method();
+      if (method === "POST") {
+        state.comments.push({
+          ...r.request().postDataJSON(),
+          id: "c" + (state.comments.length + 1),
+          created_at: new Date().toISOString(),
+        });
+        return r.fulfill({ status: 201, json: [] });
+      }
+      if (method === "DELETE") {
+        const raw = new URL(r.request().url()).searchParams.get("id") || "";
+        const id = raw.replace(/^eq\./, "");
+        state.comments = state.comments.filter((c: any) => c.id !== id);
+        return r.fulfill({ status: 204 });
+      }
+    }
+    if (table === "get_public_announcement")
+      return r.fulfill({
+        json: [
+          {
+            id: "n2",
+            title: "Culto de louvor",
+            body: "Venha **celebrar** conosco.",
+            images: [
+              {
+                path: `${cid}/announcements/a.webp`,
+                w: 1600,
+                h: 900,
+              },
+            ],
+            author_name: "Pastor Thiago",
+            created_at: "2026-01-02T12:00:00Z",
+            ministry_name: "Obreiros",
+            church_name: "Comunidade da Graça",
+            church_city: "Pelotas",
+            reaction_summary: { love: 3 },
+            comment_count: 2,
+          },
+        ],
+      });
     if (table === "complete_task") {
       state.tasks[0].status =
         state.tasks[0].status === "done" ? "pending" : "done";
@@ -344,4 +413,133 @@ test("movimento reduzido e validação de fotos da igreja", async ({ page }) => 
   await expect(
     page.getByLabel("WhatsApp pastoral (código do país + DDD + número)"),
   ).toBeVisible();
+});
+
+test("interações no aviso: reagir, comentar e compartilhar com link público", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page);
+  await page.getByRole("button", { name: "Comunidade", exact: true }).click();
+  const post = page.locator(".community-feed .feed-post").first();
+  await expect(post.locator("h3")).toHaveText("Culto de louvor");
+
+  // The photo keeps its own proportion instead of being cropped to a grid.
+  expect(
+    await post
+      .locator(".post-images img")
+      .evaluate((e) => getComputedStyle(e).objectFit),
+  ).not.toBe("cover");
+
+  // React with a single tap (hold + drag also opens the picker on touch).
+  await post.locator(".reaction-zone > .post-action").click();
+  await expect(post.locator(".reaction-zone > .post-action")).toContainText(
+    "Amei",
+  );
+  await expect(post.locator(".reaction-summary")).toContainText("❤️");
+
+  // Comment.
+  await post.getByRole("button", { name: /Comentar/ }).click();
+  await post.getByLabel("Escreva um comentário").fill("Estaremos lá!");
+  await post.getByRole("button", { name: "Enviar comentário" }).click();
+  await expect(post.locator(".comment-body p")).toHaveText("Estaremos lá!");
+  await page.screenshot({
+    path: "test-results/post-interactions.png",
+    fullPage: true,
+  });
+
+  // Share: public single-post link plus the app download button.
+  await post.getByRole("button", { name: "Compartilhar" }).click();
+  const sheet = page.getByRole("dialog", { name: "Compartilhar aviso" });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.locator(".share-link span")).toContainText("/p/n2");
+  await expect(sheet.getByRole("link", { name: "Baixar o app" })).toHaveAttribute(
+    "href",
+    "/baixar",
+  );
+  await expect(
+    sheet.getByRole("link", { name: "Ver postagem pública" }),
+  ).toHaveAttribute("href", /\/p\/n2$/);
+});
+
+test("composer de aviso parece uma postagem, não um formulário", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page, "admin");
+  await page.getByRole("button", { name: "Comunidade", exact: true }).click();
+  await page.getByRole("button", { name: "Publicar aviso", exact: true }).click();
+
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(
+    page.getByPlaceholder("Dê um título ao seu aviso"),
+  ).toBeVisible();
+  await expect(
+    page.getByPlaceholder("O que você quer compartilhar com a igreja?"),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Negrito" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Itálico" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Só eu" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Obreiros" })).toBeVisible();
+  await expect(
+    page.getByRole("dialog").getByRole("button", {
+      name: "Publicar aviso",
+      exact: true,
+    }),
+  ).toBeDisabled();
+
+  await page
+    .getByPlaceholder("Dê um título ao seu aviso")
+    .fill("Projeto de Rua");
+  await page
+    .getByPlaceholder("O que você quer compartilhar com a igreja?")
+    .fill("**Amanhã, 19h**, vamos juntos às ruas.");
+  await page.getByRole("button", { name: "Obreiros", exact: true }).click();
+  await page.screenshot({
+    path: "test-results/composer.png",
+    fullPage: true,
+  });
+  const publish = page.getByRole("dialog").getByRole("button", {
+    name: "Publicar aviso",
+    exact: true,
+  });
+  await expect(publish).toBeEnabled();
+  await publish.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("post público isolado e rota de download convidam a instalar", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.goto("/p/n2");
+  await expect(
+    page.getByRole("heading", { name: "Culto de louvor" }),
+  ).toBeVisible();
+  await expect(page.locator(".public-card .rich-body strong")).toHaveText(
+    "celebrar",
+  );
+  await expect(page.locator(".public-card .collab-chip")).toContainText(
+    "Obreiros",
+  );
+  await expect(page.locator(".public-stats")).toContainText("comentários");
+  await expect(
+    page.getByRole("link", { name: "Baixar o app" }).first(),
+  ).toHaveAttribute("href", "/baixar");
+  await page.screenshot({
+    path: "test-results/public-post.png",
+    fullPage: true,
+  });
+
+  await page.goto("/baixar");
+  await expect(
+    page.getByRole("heading", { name: "Leve a GraçaSync no bolso." }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/Adicionar à Tela de Início/).first(),
+  ).toBeVisible();
+  await page.screenshot({
+    path: "test-results/download-page.png",
+    fullPage: true,
+  });
 });

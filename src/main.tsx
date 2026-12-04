@@ -39,6 +39,8 @@ import {
 import "./family.css";
 import { Serving, EventJourney, ChurchCareSettings } from "./care";
 import { prepareImage } from "./images";
+import { Composer } from "./composer";
+import { PublicPost, DownloadPage } from "./public";
 type Row = Record<string, any>;
 const roles: Row = {
   member: "Participante",
@@ -222,6 +224,8 @@ function App() {
 
       const tables = [
         "announcements",
+        "announcement_reactions",
+        "announcement_comments",
         "events",
         "ministries",
         "cells",
@@ -244,14 +248,27 @@ function App() {
                 .order(t === "event_responses" ? "event_id" : "created_at", {
                   ascending: false,
                 })
-                .order(t === "event_responses" ? "user_id" : "id", {
-                  ascending: false,
-                })
+                .order(
+                  t === "event_responses"
+                    ? "user_id"
+                    : t === "announcement_reactions"
+                      ? "user_id"
+                      : "id",
+                  { ascending: false },
+                )
                 .range(offset, offset + 999),
             );
             all.push(...batch);
             offset += batch.length;
-            if (t !== "finance_entries" || batch.length < 1000) break;
+            if (
+              ![
+                "finance_entries",
+                "announcement_reactions",
+                "announcement_comments",
+              ].includes(t) ||
+              batch.length < 1000
+            )
+              break;
           } while (true);
           return [t, all];
         }),
@@ -353,6 +370,74 @@ function App() {
       </button>
     </div>
   );
+  const onReact = async (announcementId: string, kind: string | null) => {
+    if (!profile) return;
+    const current = rows("announcement_reactions").find(
+      (r) => r.announcement_id === announcementId && r.user_id === profile.id,
+    );
+    try {
+      setError("");
+      if (!kind) {
+        if (!current) return;
+        await result(
+          db
+            .from("announcement_reactions")
+            .delete()
+            .eq("announcement_id", announcementId)
+            .eq("user_id", profile.id),
+        );
+      } else {
+        if (current?.kind === kind) return;
+        await result(
+          db.from("announcement_reactions").upsert(
+            {
+              announcement_id: announcementId,
+              church_id: cid,
+              user_id: profile.id,
+              kind,
+            },
+            { onConflict: "announcement_id,user_id" },
+          ),
+        );
+      }
+      await load();
+    } catch (e) {
+      setError(err(e));
+    }
+  };
+  const onComment = async (announcementId: string, body: string) => {
+    if (!profile) return;
+    try {
+      setError("");
+      await result(
+        db.from("announcement_comments").insert({
+          announcement_id: announcementId,
+          church_id: cid,
+          user_id: profile.id,
+          author_name: profile.full_name || "",
+          body,
+        }),
+      );
+      await load();
+    } catch (e) {
+      setError(err(e));
+    }
+  };
+  const onDeleteComment = async (commentId: string) => {
+    try {
+      setError("");
+      await result(
+        db
+          .from("announcement_comments")
+          .delete()
+          .eq("id", commentId)
+          .eq("church_id", cid),
+      );
+      await load();
+    } catch (e) {
+      setError(err(e));
+    }
+  };
   const banners = (
     <>
       {!online && (
@@ -555,6 +640,11 @@ function App() {
                 manager={manager}
                 go={changePage}
                 actions={actions}
+                reactions={rows("announcement_reactions")}
+                comments={rows("announcement_comments")}
+                onReact={onReact}
+                onComment={onComment}
+                onDeleteComment={onDeleteComment}
               />
             )}
             {page === "more" && (
@@ -584,6 +674,12 @@ function App() {
                 manager={manager}
                 actions={actions}
                 add={() => setModal({ table: "announcements" })}
+                profile={profile}
+                reactions={rows("announcement_reactions")}
+                comments={rows("announcement_comments")}
+                onReact={onReact}
+                onComment={onComment}
+                onDeleteComment={onDeleteComment}
               />
             )}
             {page === "prayers" && (
@@ -1144,24 +1240,41 @@ function App() {
           );
         })}
       </nav>
-      {modal && (
-        <Editor
-          key={modal.table + (modal.row?.id || "")}
-          table={modal.table}
-          row={modal.row}
-          ministries={rows("ministries")}
-          people={rows("profiles")}
-          events={rows("events")}
-          error={error}
-          busy={busy}
-          close={() => setModal(null)}
-          save={(payload: Row) =>
-            act(() => mutate(modal.table, payload, modal.row?.id))
-          }
-          cid={cid}
-          setError={setError}
-        />
-      )}
+      {modal &&
+        (modal.table === "announcements" ? (
+          <Composer
+            key={"composer" + (modal.row?.id || "new")}
+            row={modal.row}
+            profile={profile}
+            church={church}
+            ministries={rows("ministries")}
+            error={error}
+            busy={busy}
+            close={() => setModal(null)}
+            save={(payload: Row) =>
+              act(() => mutate(modal.table, payload, modal.row?.id))
+            }
+            cid={cid}
+            setError={setError}
+          />
+        ) : (
+          <Editor
+            key={modal.table + (modal.row?.id || "")}
+            table={modal.table}
+            row={modal.row}
+            ministries={rows("ministries")}
+            people={rows("profiles")}
+            events={rows("events")}
+            error={error}
+            busy={busy}
+            close={() => setModal(null)}
+            save={(payload: Row) =>
+              act(() => mutate(modal.table, payload, modal.row?.id))
+            }
+            cid={cid}
+            setError={setError}
+          />
+        ))}
     </div>
   );
 }
@@ -2006,7 +2119,14 @@ function Editor({
     </dialog>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+function Root() {
+  const path = window.location.pathname;
+  const post = path.match(/^\/p\/([\w-]+)\/?$/);
+  if (post) return <PublicPost id={post[1]} />;
+  if (/^\/baixar\/?$/.test(path)) return <DownloadPage />;
+  return <App />;
+}
+createRoot(document.getElementById("root")!).render(<Root />);
 if ("serviceWorker" in navigator)
   window.addEventListener("load", () =>
     navigator.serviceWorker.register("/sw.js").catch(() => {}),

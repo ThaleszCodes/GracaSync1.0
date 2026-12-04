@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Sun,
   Moon,
@@ -16,6 +17,16 @@ import {
   HandHeart,
   MapPin,
   Settings,
+  Heart,
+  MessageCircle,
+  Share2,
+  Send,
+  X,
+  Copy,
+  Check,
+  Download,
+  ExternalLink,
+  Link2,
 } from "lucide-react";
 import { supabase as db } from "./supabase";
 type R = Record<string, any>;
@@ -50,6 +61,401 @@ export function richBody(text: string) {
         .replace(/\n/g, "<br/>"),
     );
 }
+const REACTIONS = [
+  { kind: "love", emoji: "❤️", label: "Amei" },
+  { kind: "pray", emoji: "🙏", label: "Orando" },
+  { kind: "clap", emoji: "👏", label: "Amém" },
+  { kind: "fire", emoji: "🔥", label: "Uau" },
+  { kind: "like", emoji: "👍", label: "Curti" },
+];
+export function reactionEmoji(kind: string) {
+  return REACTIONS.find((r) => r.kind === kind)?.emoji || "❤️";
+}
+function when(value: string) {
+  return new Date(value).toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+// Images keep their own aspect ratio: 16:9 stays 16:9, 4:4 stays 4:4.
+export function PostImages({ images, title }: { images: R[]; title: string }) {
+  const list = (Array.isArray(images) ? images : [])
+    .filter((i) => i?.path)
+    .slice(0, 6);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
+  if (!list.length) return null;
+  if (list.length === 1)
+    return (
+      <div className="post-images single">
+        <img
+          src={publicImageUrl(list[0].path)}
+          alt={title}
+          width={list[0].w || undefined}
+          height={list[0].h || undefined}
+          loading="lazy"
+        />
+      </div>
+    );
+  return (
+    <div className="post-media">
+      <div
+        className="post-images carousel"
+        ref={scroller}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          setIndex(
+            Math.min(
+              list.length - 1,
+              Math.max(0, Math.round(el.scrollLeft / Math.max(1, el.clientWidth))),
+            ),
+          );
+        }}
+      >
+        {list.map((img) => (
+          <div className="slide" key={img.path}>
+            <img
+              src={publicImageUrl(img.path)}
+              alt={title}
+              width={img.w || undefined}
+              height={img.h || undefined}
+              loading="lazy"
+            />
+          </div>
+        ))}
+      </div>
+      <span className="image-count" aria-hidden="true">
+        {index + 1}/{list.length}
+      </span>
+    </div>
+  );
+}
+
+function ReactionSummary({ counts }: { counts: Record<string, number> }) {
+  const entries = REACTIONS.filter((r) => counts[r.kind]);
+  if (!entries.length) return null;
+  return (
+    <div className="reaction-summary" aria-label="Reações">
+      {entries.map((r) => (
+        <span key={r.kind}>
+          <span aria-hidden="true">{r.emoji}</span> {counts[r.kind]}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function ReactionControl({
+  mine,
+  total,
+  onPick,
+}: {
+  mine?: string;
+  total: number;
+  onPick: (kind: string | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const hold = useRef<number | undefined>(undefined);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const openTimer = useRef<number | undefined>(undefined);
+  const suppress = useRef(false);
+  const lastPick = useRef(0);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(hold.current);
+      window.clearTimeout(closeTimer.current);
+      window.clearTimeout(openTimer.current);
+    },
+    [],
+  );
+
+  const show = () => {
+    window.clearTimeout(closeTimer.current);
+    setOpen(true);
+  };
+  const hideLater = () => {
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => {
+      setOpen(false);
+      setHovered(null);
+    }, 280);
+  };
+  const pick = (kind: string) => {
+    // A single tap can surface as pointerup + click; only the first counts.
+    if (Date.now() - lastPick.current < 400) return;
+    lastPick.current = Date.now();
+    onPick(mine === kind ? null : kind);
+    setOpen(false);
+    setHovered(null);
+  };
+
+  // While the picker is open, releasing the finger over an emoji picks it.
+  // Mouse releases are handled by the button click, so they are ignored here.
+  useEffect(() => {
+    if (!open) return;
+    const up = (e: PointerEvent) => {
+      if (e.pointerType === "mouse") return;
+      const node = document
+        .elementFromPoint(e.clientX, e.clientY)
+        ?.closest?.("[data-reaction]");
+      const kind = node?.getAttribute("data-reaction");
+      if (kind) pick(kind);
+      setOpen(false);
+      setHovered(null);
+    };
+    document.addEventListener("pointerup", up);
+    return () => document.removeEventListener("pointerup", up);
+  }, [open, mine, onPick]);
+
+  return (
+    <div
+      className="reaction-zone"
+      onMouseEnter={() => {
+        if (window.matchMedia?.("(hover: hover)").matches)
+          openTimer.current = window.setTimeout(show, 260);
+      }}
+      onMouseLeave={() => {
+        window.clearTimeout(openTimer.current);
+        hideLater();
+      }}
+    >
+      {open && (
+        <div
+          className="reaction-picker"
+          role="menu"
+          aria-label="Escolha uma reação"
+          onMouseEnter={() => window.clearTimeout(closeTimer.current)}
+        >
+          {REACTIONS.map((r) => (
+            <button
+              key={r.kind}
+              type="button"
+              role="menuitem"
+              data-reaction={r.kind}
+              className={hovered === r.kind ? "hover" : ""}
+              title={r.label}
+              aria-label={r.label}
+              onMouseEnter={() => setHovered(r.kind)}
+              onClick={() => pick(r.kind)}
+            >
+              <span aria-hidden="true">{r.emoji}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <button
+        type="button"
+        className={"post-action" + (mine ? " active" : "")}
+        aria-pressed={!!mine}
+        onPointerDown={(e) => {
+          if (e.pointerType === "mouse") return;
+          hold.current = window.setTimeout(() => {
+            suppress.current = true;
+            setHovered(null);
+            setOpen(true);
+          }, 380);
+        }}
+        onPointerUp={() => window.clearTimeout(hold.current)}
+        onPointerCancel={() => window.clearTimeout(hold.current)}
+        onPointerLeave={() => window.clearTimeout(hold.current)}
+        onContextMenu={(e) => e.preventDefault()}
+        onClick={() => {
+          if (suppress.current) {
+            suppress.current = false;
+            return;
+          }
+          if (!open) onPick(mine ? null : "love");
+        }}
+      >
+        {mine ? (
+          <span className="reaction-emoji" aria-hidden="true">
+            {reactionEmoji(mine)}
+          </span>
+        ) : (
+          <Heart size={18} />
+        )}
+        <span>{mine ? REACTIONS.find((r) => r.kind === mine)?.label : "Curtir"}</span>
+        {total > 0 && <b>{total}</b>}
+      </button>
+    </div>
+  );
+}
+
+function Comments({
+  announcementId,
+  list,
+  profile,
+  manager,
+  onComment,
+  onDelete,
+}: R) {
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  return (
+    <div className="post-comments">
+      {list.map((c: R) => (
+        <div className="comment" key={c.id}>
+          <span className="avatar comment-avatar" aria-hidden="true">
+            {(c.author_name || "M").charAt(0).toUpperCase()}
+          </span>
+          <div className="comment-body">
+            <div className="comment-head">
+              <strong>{c.author_name || "Membro"}</strong>
+              <small>{when(c.created_at)}</small>
+            </div>
+            <p>{c.body}</p>
+          </div>
+          {(c.user_id === profile?.id || manager) && (
+            <button
+              type="button"
+              className="comment-delete"
+              aria-label="Excluir comentário"
+              onClick={() => onDelete(c.id)}
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+      ))}
+      <form
+        className="comment-form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const body = text.trim();
+          if (!body || sending) return;
+          setSending(true);
+          await onComment(announcementId, body);
+          setText("");
+          setSending(false);
+        }}
+      >
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={2000}
+          placeholder="Escreva um comentário…"
+          aria-label="Escreva um comentário"
+        />
+        <button
+          type="submit"
+          disabled={!text.trim() || sending}
+          aria-label="Enviar comentário"
+        >
+          <Send size={17} />
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function ShareSheet({ post, church, onClose }: R) {
+  const [copied, setCopied] = useState(false);
+  const url = `${window.location.origin}/p/${post.id}`;
+  const text = `${post.title} · ${church?.name || "GraçaSync"}`;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", key);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", key);
+      document.body.style.overflow = overflow;
+    };
+  }, [onClose]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2200);
+    } catch {
+      window.prompt("Copie o link do aviso:", url);
+    }
+  };
+  return (
+    <div className="share-backdrop" onClick={onClose} role="presentation">
+      <div
+        className="share-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="share-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header>
+          <h2 id="share-title">Compartilhar aviso</h2>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Fechar"
+            onClick={onClose}
+          >
+            <X size={20} />
+          </button>
+        </header>
+        <p className="share-note">
+          O link mostra <strong>somente esta postagem</strong> para quem não usa o
+          app.
+        </p>
+        <div className="share-link">
+          <Link2 size={17} aria-hidden="true" />
+          <span>{url}</span>
+          <button type="button" onClick={copy}>
+            {copied ? <Check size={16} /> : <Copy size={16} />}
+            {copied ? "Copiado" : "Copiar"}
+          </button>
+        </div>
+        <div className="share-targets">
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            WhatsApp
+          </a>
+          <a
+            href={`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Telegram
+          </a>
+          <a
+            href={`mailto:?subject=${encodeURIComponent(post.title)}&body=${encodeURIComponent(`${text}\n${url}`)}`}
+          >
+            E-mail
+          </a>
+          {"share" in navigator && (
+            <button
+              type="button"
+              onClick={() =>
+                navigator
+                  .share({ title: post.title, text, url })
+                  .catch(() => {})
+              }
+            >
+              Mais opções
+            </button>
+          )}
+        </div>
+        <div className="share-actions">
+          <a className="button-link" href={url} target="_blank" rel="noreferrer">
+            <ExternalLink size={17} /> Ver postagem pública
+          </a>
+          <a className="button-link primary" href="/baixar">
+            <Download size={17} /> Baixar o app
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Dove() {
   return (
     <svg className="dove" viewBox="0 0 48 44" aria-hidden="true">
@@ -162,7 +568,38 @@ export function Feed({
   actions,
   add,
   compact = false,
+  profile,
+  reactions = [],
+  comments = [],
+  onReact,
+  onComment,
+  onDeleteComment,
 }: R) {
+  const [share, setShare] = useState<R | null>(null);
+  const [openComments, setOpenComments] = useState<string | null>(null);
+  const counts = useMemo(() => {
+    const map: Record<string, Record<string, number>> = {};
+    for (const r of reactions) {
+      const post = (map[r.announcement_id] ||= {});
+      post[r.kind] = (post[r.kind] || 0) + 1;
+    }
+    return map;
+  }, [reactions]);
+  const mine = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const r of reactions)
+      if (r.user_id === profile?.id) map[r.announcement_id] = r.kind;
+    return map;
+  }, [reactions, profile?.id]);
+  const byPost = useMemo(() => {
+    const map: Record<string, R[]> = {};
+    for (const c of comments) (map[c.announcement_id] ||= []).push(c);
+    for (const key in map)
+      map[key].sort((a, b) =>
+        String(a.created_at).localeCompare(String(b.created_at)),
+      );
+    return map;
+  }, [comments]);
   const list = [...announcements]
     .sort(
       (x: R, y: R) =>
@@ -172,8 +609,20 @@ export function Feed({
   return (
     <section className="community-feed">
       {!compact && manager && (
-        <button className="secondary" onClick={add}>
-          Publicar aviso
+        <button
+          className="composer-prompt"
+          onClick={add}
+          aria-label="Publicar aviso"
+        >
+          <span className="avatar" aria-hidden="true">
+            {(profile?.full_name || "G").charAt(0).toUpperCase()}
+          </span>
+          <span className="composer-prompt-text">
+            Compartilhe um aviso com a igreja…
+          </span>
+          <span className="composer-prompt-action">
+            <Send size={15} /> Publicar
+          </span>
         </button>
       )}
       {!list.length ? (
@@ -185,8 +634,14 @@ export function Feed({
             : [];
           const ministry = ministries.find((m: R) => m.id === a.ministry_id);
           const author = a.author_name || church?.name || "Igreja";
+          const postComments = byPost[a.id] || [];
+          const postCounts = counts[a.id] || {};
+          const total = Object.values(postCounts).reduce(
+            (sum, n) => sum + n,
+            0,
+          );
           return (
-            <article className="feed-post" key={a.id}>
+            <article className="feed-post" key={a.id} id={"post-" + a.id}>
               <div className="post-author">
                 <span className="avatar" aria-hidden="true">
                   {a.author_name ? (
@@ -205,38 +660,75 @@ export function Feed({
                   </small>
                 </div>
                 {ministry && (
-                  <span className="collab-chip" title="Publicado com este ministério">
+                  <span
+                    className="collab-chip"
+                    title="Publicado com este ministério"
+                  >
                     <HeartHandshake size={14} />
                     {ministry.name}
                   </span>
                 )}
               </div>
               <h3>{a.title}</h3>
-              {images.length > 0 && (
-                <div
-                  className={
-                    "post-images" + (images.length === 1 ? " single" : "")
-                  }
-                >
-                  {images.slice(0, 6).map((img: R) => (
-                    <img
-                      key={img.path}
-                      src={publicImageUrl(img.path)}
-                      alt={a.title}
-                      loading="lazy"
-                    />
-                  ))}
-                </div>
-              )}
+              <PostImages images={images} title={a.title} />
               <p className="rich-body">
                 {richBody(a.body).map((html, i) => (
                   <span key={i} dangerouslySetInnerHTML={{ __html: html }} />
                 ))}
               </p>
-              {manager && actions("announcements", a)}
+              <ReactionSummary counts={postCounts} />
+              <div className="post-actions">
+                <ReactionControl
+                  mine={mine[a.id]}
+                  total={total}
+                  onPick={(kind) => onReact?.(a.id, kind)}
+                />
+                <button
+                  type="button"
+                  className={
+                    "post-action" + (openComments === a.id ? " active" : "")
+                  }
+                  aria-expanded={openComments === a.id}
+                  onClick={() =>
+                    setOpenComments(openComments === a.id ? null : a.id)
+                  }
+                >
+                  <MessageCircle size={18} />
+                  <span>Comentar</span>
+                  {postComments.length > 0 && <b>{postComments.length}</b>}
+                </button>
+                <button
+                  type="button"
+                  className="post-action"
+                  onClick={() => setShare(a)}
+                >
+                  <Share2 size={18} />
+                  <span>Compartilhar</span>
+                </button>
+                {manager && (
+                  <div className="post-manage">{actions("announcements", a)}</div>
+                )}
+              </div>
+              {openComments === a.id && (
+                <Comments
+                  announcementId={a.id}
+                  list={postComments}
+                  profile={profile}
+                  manager={manager}
+                  onComment={onComment}
+                  onDelete={onDeleteComment}
+                />
+              )}
             </article>
           );
         })
+      )}
+      {share && (
+        <ShareSheet
+          post={share}
+          church={church}
+          onClose={() => setShare(null)}
+        />
       )}
     </section>
   );
@@ -252,6 +744,11 @@ export function HomeView({
   manager,
   go,
   actions,
+  reactions = [],
+  comments = [],
+  onReact,
+  onComment,
+  onDeleteComment,
 }: R) {
   const nextTask = tasks.find(
     (t: R) => t.assigned_to === profile.id && t.status !== "done",
@@ -353,6 +850,12 @@ export function HomeView({
         church={church}
         manager={manager}
         actions={actions}
+        profile={profile}
+        reactions={reactions}
+        comments={comments}
+        onReact={onReact}
+        onComment={onComment}
+        onDeleteComment={onDeleteComment}
         compact
       />
     </div>

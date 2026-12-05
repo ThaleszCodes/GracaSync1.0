@@ -19,7 +19,6 @@ import {
   Settings,
   Heart,
   MessageCircle,
-  Share2,
   Send,
   X,
   Copy,
@@ -96,6 +95,16 @@ function when(value: string) {
     minute: "2-digit",
   });
 }
+function timeAgo(value: string) {
+  const date = new Date(value);
+  const seconds = (Date.now() - date.getTime()) / 1000;
+  if (!Number.isFinite(seconds) || seconds < 0) return when(value);
+  if (seconds < 60) return "agora";
+  if (seconds < 3600) return `há ${Math.floor(seconds / 60)} min`;
+  if (seconds < 86400) return `há ${Math.floor(seconds / 3600)} h`;
+  if (seconds < 604800) return `há ${Math.floor(seconds / 86400)} d`;
+  return date.toLocaleDateString("pt-BR", { day: "numeric", month: "short" });
+}
 
 // Images keep their own aspect ratio: 16:9 stays 16:9, 4:4 stays 4:4.
 export function PostImages({ images, title }: { images: R[]; title: string }) {
@@ -144,8 +153,13 @@ export function PostImages({ images, title }: { images: R[]; title: string }) {
           </div>
         ))}
       </div>
-      <span className="image-count" aria-hidden="true">
-        {index + 1}/{list.length}
+      <span className="image-dots" aria-hidden="true">
+        {list.map((img, i) => (
+          <i key={img.path} className={i === index ? "on" : ""} />
+        ))}
+      </span>
+      <span className="sr-only">
+        Foto {index + 1} de {list.length}
       </span>
     </div>
   );
@@ -177,27 +191,31 @@ function ReactionControl({
   const [open, setOpen] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
   const hold = useRef<number | undefined>(undefined);
-  const closeTimer = useRef<number | undefined>(undefined);
-  const openTimer = useRef<number | undefined>(undefined);
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const hovering = useRef(false);
   const suppress = useRef(false);
   const lastPick = useRef(0);
 
   useEffect(
     () => () => {
       window.clearTimeout(hold.current);
-      window.clearTimeout(closeTimer.current);
-      window.clearTimeout(openTimer.current);
+      window.clearTimeout(hoverTimer.current);
     },
     [],
   );
 
-  const show = () => {
-    window.clearTimeout(closeTimer.current);
-    setOpen(true);
+  const openLater = () => {
+    if (!window.matchMedia?.("(hover: hover)").matches) return;
+    hovering.current = true;
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = window.setTimeout(() => {
+      if (hovering.current) setOpen(true);
+    }, 260);
   };
-  const hideLater = () => {
-    window.clearTimeout(closeTimer.current);
-    closeTimer.current = window.setTimeout(() => {
+  const closeLater = () => {
+    hovering.current = false;
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = window.setTimeout(() => {
       setOpen(false);
       setHovered(null);
     }, 280);
@@ -206,6 +224,8 @@ function ReactionControl({
     // A single tap can surface as pointerup + click; only the first counts.
     if (Date.now() - lastPick.current < 400) return;
     lastPick.current = Date.now();
+    hovering.current = false;
+    window.clearTimeout(hoverTimer.current);
     onPick(mine === kind ? null : kind);
     setOpen(false);
     setHovered(null);
@@ -232,21 +252,18 @@ function ReactionControl({
   return (
     <div
       className="reaction-zone"
-      onMouseEnter={() => {
-        if (window.matchMedia?.("(hover: hover)").matches)
-          openTimer.current = window.setTimeout(show, 260);
-      }}
-      onMouseLeave={() => {
-        window.clearTimeout(openTimer.current);
-        hideLater();
-      }}
+      onMouseEnter={openLater}
+      onMouseLeave={closeLater}
     >
       {open && (
         <div
           className="reaction-picker"
           role="menu"
           aria-label="Escolha uma reação"
-          onMouseEnter={() => window.clearTimeout(closeTimer.current)}
+          onMouseEnter={() => {
+            hovering.current = true;
+            window.clearTimeout(hoverTimer.current);
+          }}
         >
           {REACTIONS.map((r) => (
             <button
@@ -294,17 +311,22 @@ function ReactionControl({
             {reactionEmoji(mine)}
           </span>
         ) : (
-          <Heart size={18} />
+          <Heart size={22} />
         )}
-        <span>{mine ? REACTIONS.find((r) => r.kind === mine)?.label : "Curtir"}</span>
-        {total > 0 && <b>{total}</b>}
+        <span className="action-label">
+          {mine ? REACTIONS.find((r) => r.kind === mine)?.label : "Curtir"}
+        </span>
+        {total > 0 && <b className="action-count">{total}</b>}
       </button>
     </div>
   );
 }
 
 function Comments({
+  open,
+  onClose,
   announcementId,
+  title,
   list,
   profile,
   manager,
@@ -313,59 +335,120 @@ function Comments({
 }: R) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", key);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const focus = window.setTimeout(
+      () => input.current?.focus({ preventScroll: true }),
+      240,
+    );
+    return () => {
+      document.removeEventListener("keydown", key);
+      document.body.style.overflow = overflow;
+      window.clearTimeout(focus);
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
   return (
-    <div className="post-comments">
-      {list.map((c: R) => (
-        <div className="comment" key={c.id}>
-          <span className="avatar comment-avatar" aria-hidden="true">
-            {(c.author_name || "M").charAt(0).toUpperCase()}
-          </span>
-          <div className="comment-body">
-            <div className="comment-head">
-              <strong>{c.author_name || "Membro"}</strong>
-              <small>{when(c.created_at)}</small>
-            </div>
-            <p>{c.body}</p>
-          </div>
-          {(c.user_id === profile?.id || manager) && (
-            <button
-              type="button"
-              className="comment-delete"
-              aria-label="Excluir comentário"
-              onClick={() => onDelete(c.id)}
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
-      ))}
-      <form
-        className="comment-form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const body = text.trim();
-          if (!body || sending) return;
-          setSending(true);
-          await onComment(announcementId, body);
-          setText("");
-          setSending(false);
-        }}
+    <div className="comments-backdrop" role="presentation" onClick={onClose}>
+      <div
+        className="comments-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Comentários de ${title || "aviso"}`}
+        onClick={(e) => e.stopPropagation()}
       >
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          maxLength={2000}
-          placeholder="Escreva um comentário…"
-          aria-label="Escreva um comentário"
-        />
-        <button
-          type="submit"
-          disabled={!text.trim() || sending}
-          aria-label="Enviar comentário"
+        <span className="comments-grab" aria-hidden="true" />
+        <header className="comments-head">
+          <h2>
+            Comentários
+            {list.length > 0 && <span> {list.length}</span>}
+          </h2>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Fechar comentários"
+            onClick={onClose}
+          >
+            <X size={21} />
+          </button>
+        </header>
+        <div className="comments-scroll">
+          {!list.length && (
+            <p className="comments-empty">
+              Nenhum comentário ainda. Comece a conversa.
+            </p>
+          )}
+          {list.map((c: R) => (
+            <div className="comment" key={c.id}>
+              <Avatar
+                name={c.author_name}
+                url={c.author_avatar_url}
+                className="comment-avatar"
+              />
+              <div className="comment-body">
+                <div className="comment-head">
+                  <strong>{c.author_name || "Membro"}</strong>
+                  <small>{when(c.created_at)}</small>
+                </div>
+                <p>{c.body}</p>
+              </div>
+              {(c.user_id === profile?.id || manager) && (
+                <button
+                  type="button"
+                  className="comment-delete"
+                  aria-label="Excluir comentário"
+                  onClick={() => onDelete(c.id)}
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+        <form
+          className="comment-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const body = text.trim();
+            if (!body || sending) return;
+            setSending(true);
+            await onComment(announcementId, body);
+            setText("");
+            setSending(false);
+          }}
         >
-          <Send size={17} />
-        </button>
-      </form>
+          <Avatar
+            name={profile?.full_name}
+            url={profile?.avatar_url}
+            className="comment-me"
+          />
+          <input
+            ref={input}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={2000}
+            placeholder="Escreva um comentário…"
+            aria-label="Escreva um comentário"
+          />
+          <button
+            type="submit"
+            disabled={!text.trim() || sending}
+            aria-label="Enviar comentário"
+          >
+            <Send size={17} />
+          </button>
+        </form>
+      </div>
     </div>
   );
 }
@@ -626,16 +709,18 @@ export function Feed({
     )
     .slice(0, compact ? 2 : undefined);
   return (
-    <section className="community-feed">
+    <section className={"community-feed" + (compact ? " compact" : "")}>
       {!compact && manager && (
         <button
           className="composer-prompt"
           onClick={add}
           aria-label="Publicar aviso"
         >
-          <span className="avatar" aria-hidden="true">
-            {(profile?.full_name || "G").charAt(0).toUpperCase()}
-          </span>
+          <Avatar
+            name={profile?.full_name}
+            url={profile?.avatar_url}
+            className="composer-prompt-avatar"
+          />
           <span className="composer-prompt-text">
             Compartilhe um aviso com a igreja…
           </span>
@@ -647,100 +732,142 @@ export function Feed({
       {!list.length ? (
         <p className="quiet-empty">Os avisos da sua igreja aparecerão aqui.</p>
       ) : (
-        list.map((a: R) => {
-          const images: R[] = Array.isArray(a.images)
-            ? a.images.filter((i: R) => i?.path)
-            : [];
-          const ministry = ministries.find((m: R) => m.id === a.ministry_id);
-          const author = a.author_name || church?.name || "Igreja";
-          const postComments = byPost[a.id] || [];
-          const postCounts = counts[a.id] || {};
-          const total = Object.values(postCounts).reduce(
-            (sum, n) => sum + n,
-            0,
-          );
-          return (
-            <article className="feed-post" key={a.id} id={"post-" + a.id}>
-              <div className="post-author">
-                <span className="avatar" aria-hidden="true">
-                  {a.author_name ? (
-                    author.charAt(0).toUpperCase()
-                  ) : (
-                    <Church size={21} />
-                  )}
-                </span>
-                <div>
-                  <strong>{author}</strong>
-                  <small>
-                    {new Date(a.created_at).toLocaleDateString("pt-BR", {
-                      day: "numeric",
-                      month: "short",
-                    })}
-                  </small>
-                </div>
-                {ministry && (
-                  <span
-                    className="collab-chip"
-                    title="Publicado com este ministério"
+        <div className="feed-posts">
+          {list.map((a: R) => {
+            const images: R[] = Array.isArray(a.images)
+              ? a.images.filter((i: R) => i?.path)
+              : [];
+            const ministry = ministries.find((m: R) => m.id === a.ministry_id);
+            const author = a.author_name || church?.name || "Igreja";
+            const postComments = byPost[a.id] || [];
+            const postCounts = counts[a.id] || {};
+            const total = Object.values(postCounts).reduce(
+              (sum, n) => sum + n,
+              0,
+            );
+            return (
+              <article className="feed-post" key={a.id} id={"post-" + a.id}>
+                <header className="post-author">
+                  <Avatar
+                    name={author}
+                    url={a.author_avatar_url}
+                    className="post-avatar"
+                  />
+                  <div className="post-who">
+                    <strong>{author}</strong>
+                    <small className="post-sub">
+                      {ministry && (
+                        <span
+                          className="collab-chip"
+                          title="Publicado com este ministério"
+                        >
+                          <HeartHandshake size={13} />
+                          {ministry.name}
+                        </span>
+                      )}
+                      <span>{timeAgo(a.created_at)}</span>
+                    </small>
+                  </div>
+                </header>
+                <PostImages images={images} title={a.title} />
+                <div className="ig-actions">
+                  <ReactionControl
+                    mine={mine[a.id]}
+                    total={total}
+                    onPick={(kind) => onReact?.(a.id, kind)}
+                  />
+                  <button
+                    type="button"
+                    className={
+                      "post-action" + (openComments === a.id ? " active" : "")
+                    }
+                    aria-label="Comentar"
+                    aria-expanded={openComments === a.id}
+                    onClick={() => setOpenComments(a.id)}
                   >
-                    <HeartHandshake size={14} />
-                    {ministry.name}
-                  </span>
-                )}
-              </div>
-              <h3>{a.title}</h3>
-              <PostImages images={images} title={a.title} />
-              <p className="rich-body">
-                {richBody(a.body).map((html, i) => (
-                  <span key={i} dangerouslySetInnerHTML={{ __html: html }} />
-                ))}
-              </p>
-              <ReactionSummary counts={postCounts} />
-              <div className="post-actions">
-                <ReactionControl
-                  mine={mine[a.id]}
-                  total={total}
-                  onPick={(kind) => onReact?.(a.id, kind)}
-                />
-                <button
-                  type="button"
-                  className={
-                    "post-action" + (openComments === a.id ? " active" : "")
-                  }
-                  aria-expanded={openComments === a.id}
-                  onClick={() =>
-                    setOpenComments(openComments === a.id ? null : a.id)
-                  }
-                >
-                  <MessageCircle size={18} />
-                  <span>Comentar</span>
-                  {postComments.length > 0 && <b>{postComments.length}</b>}
-                </button>
-                <button
-                  type="button"
-                  className="post-action"
-                  onClick={() => setShare(a)}
-                >
-                  <Share2 size={18} />
-                  <span>Compartilhar</span>
-                </button>
-                {manager && (
-                  <div className="post-manage">{actions("announcements", a)}</div>
-                )}
-              </div>
-              {openComments === a.id && (
+                    <MessageCircle size={22} />
+                    <span className="action-label">Comentar</span>
+                    {postComments.length > 0 && (
+                      <b className="action-count">{postComments.length}</b>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="post-action"
+                    aria-label="Compartilhar"
+                    onClick={() => setShare(a)}
+                  >
+                    <Send size={21} />
+                    <span className="action-label">Compartilhar</span>
+                  </button>
+                  {manager && (
+                    <div className="post-manage">
+                      {actions("announcements", a)}
+                    </div>
+                  )}
+                </div>
+                <div className="post-meta">
+                  {total > 0 && (
+                    <div className="ig-likes">
+                      <ReactionSummary counts={postCounts} />
+                    </div>
+                  )}
+                  <h3 className="post-title">{a.title}</h3>
+                  <p className="rich-body post-caption">
+                    {richBody(a.body).map((html, i) => (
+                      <span key={i} dangerouslySetInnerHTML={{ __html: html }} />
+                    ))}
+                  </p>
+                  {postComments.length > 0 && (
+                    <div className="ig-comments-preview">
+                      {postComments.length > 2 && (
+                        <button
+                          type="button"
+                          className="ig-more-comments"
+                          onClick={() => setOpenComments(a.id)}
+                        >
+                          Ver todos os {postComments.length} comentários
+                        </button>
+                      )}
+                      {postComments.slice(-2).map((c: R) => (
+                        <button
+                          type="button"
+                          className="ig-comment-line"
+                          key={c.id}
+                          onClick={() => setOpenComments(a.id)}
+                        >
+                          <strong>{c.author_name || "Membro"}</strong>{" "}
+                          <span>{c.body}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {postComments.length === 0 && (
+                    <button
+                      type="button"
+                      className="ig-add-comment"
+                      onClick={() => setOpenComments(a.id)}
+                    >
+                      Adicionar comentário…
+                    </button>
+                  )}
+                  <small className="ig-time">{when(a.created_at)}</small>
+                </div>
                 <Comments
+                  open={openComments === a.id}
+                  onClose={() => setOpenComments(null)}
                   announcementId={a.id}
+                  title={a.title}
                   list={postComments}
                   profile={profile}
                   manager={manager}
                   onComment={onComment}
                   onDelete={onDeleteComment}
                 />
-              )}
-            </article>
-          );
-        })
+              </article>
+            );
+          })}
+        </div>
       )}
       {share && (
         <ShareSheet

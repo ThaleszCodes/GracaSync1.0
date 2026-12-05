@@ -83,6 +83,7 @@ async function setup(page: Page, role = "member", phone = "") {
           member_type: "membro",
           role,
           ministry_id: null,
+          avatar_url: `https://oywdpselqqzvfqmwnfxv.supabase.co/storage/v1/object/public/church-branding/avatars/${uid}/perfil.webp`,
         },
       ],
       churches: [
@@ -120,8 +121,15 @@ async function setup(page: Page, role = "member", phone = "") {
           title: "Culto de louvor",
           body: "Venha **celebrar** conosco. Detalhes em https://example.com",
           author_name: "Pastor Thiago",
+          author_avatar_url: `https://oywdpselqqzvfqmwnfxv.supabase.co/storage/v1/object/public/church-branding/avatars/${uid}/pastor.webp`,
           ministry_id: "m1",
-          images: [{ path: `${cid}/announcements/a.webp` }],
+          images: [
+            {
+              path: `${cid}/announcements/a.webp`,
+              w: 1600,
+              h: 900,
+            },
+          ],
           created_at: "2026-01-02T12:00:00Z",
         },
       ],
@@ -246,6 +254,9 @@ test("feed de avisos: mais recente primeiro, collab e fotos", async ({
   ).toHaveText("Pastor Thiago");
   await expect(posts.first().locator(".collab-chip")).toContainText("Obreiros");
   await expect(posts.first().locator(".post-images img")).toHaveCount(1);
+  await expect(
+    posts.first().locator(".post-author .avatar img"),
+  ).toHaveAttribute("src", /avatars\/.*\.webp$/);
   await expect(
     posts.first().locator(".rich-body strong"),
   ).toHaveText("celebrar");
@@ -415,6 +426,21 @@ test("movimento reduzido e validação de fotos da igreja", async ({ page }) => 
   ).toBeVisible();
 });
 
+test("comunidade no desktop mantém card e ações do post", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await setup(page);
+  await page.getByRole("button", { name: "Comunidade", exact: true }).click();
+  const post = page.locator(".community-feed .feed-post").first();
+  await expect(post.locator(".post-title")).toHaveText("Culto de louvor");
+  await expect(post.locator(".ig-actions .post-action")).toHaveCount(3);
+  expect(await post.evaluate((e) => getComputedStyle(e).borderRadius)).not.toBe(
+    "0px",
+  );
+  await page.screenshot({
+    path: "test-results/community-desktop.png",
+  });
+});
+
 test("interações no aviso: reagir, comentar e compartilhar com link público", async ({
   page,
 }) => {
@@ -423,6 +449,9 @@ test("interações no aviso: reagir, comentar e compartilhar com link público",
   await page.getByRole("button", { name: "Comunidade", exact: true }).click();
   const post = page.locator(".community-feed .feed-post").first();
   await expect(post.locator("h3")).toHaveText("Culto de louvor");
+  const mobile = await post.boundingBox();
+  expect(mobile?.width || 0).toBeGreaterThan(380);
+  expect(Math.round(mobile?.x || 0)).toBe(0);
 
   // The photo keeps its own proportion instead of being cropped to a grid.
   expect(
@@ -438,27 +467,36 @@ test("interações no aviso: reagir, comentar e compartilhar com link público",
   );
   await expect(post.locator(".reaction-summary")).toContainText("❤️");
 
-  // Comment.
+  // Comment opens a bottom sheet.
   await post.getByRole("button", { name: /Comentar/ }).click();
+  const sheet = post.getByRole("dialog", { name: /Comentários/ });
+  await expect(sheet).toBeVisible();
   await post.getByLabel("Escreva um comentário").fill("Estaremos lá!");
   await post.getByRole("button", { name: "Enviar comentário" }).click();
   await expect(post.locator(".comment-body p")).toHaveText("Estaremos lá!");
+  // The comment author's real photo is shown, not just an initial.
+  await expect(post.locator(".comment-avatar img")).toHaveAttribute(
+    "src",
+    /avatars\/.*\.webp$/,
+  );
+  await page.mouse.move(2, 2);
+  await page.waitForTimeout(350);
   await page.screenshot({
     path: "test-results/post-interactions.png",
-    fullPage: true,
   });
+  await post.getByRole("button", { name: "Fechar comentários" }).click();
+  await expect(sheet).toHaveCount(0);
 
   // Share: public single-post link plus the app download button.
   await post.getByRole("button", { name: "Compartilhar" }).click();
-  const sheet = page.getByRole("dialog", { name: "Compartilhar aviso" });
-  await expect(sheet).toBeVisible();
-  await expect(sheet.locator(".share-link span")).toContainText("/p/n2");
-  await expect(sheet.getByRole("link", { name: "Baixar o app" })).toHaveAttribute(
-    "href",
-    "/baixar",
-  );
+  const share = page.getByRole("dialog", { name: "Compartilhar aviso" });
+  await expect(share).toBeVisible();
+  await expect(share.locator(".share-link span")).toContainText("/p/n2");
   await expect(
-    sheet.getByRole("link", { name: "Ver postagem pública" }),
+    share.getByRole("link", { name: "Baixar o app" }),
+  ).toHaveAttribute("href", "/baixar");
+  await expect(
+    share.getByRole("link", { name: "Ver postagem pública" }),
   ).toHaveAttribute("href", /\/p\/n2$/);
 });
 

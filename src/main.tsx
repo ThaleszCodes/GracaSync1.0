@@ -416,6 +416,7 @@ function App() {
           church_id: cid,
           user_id: profile.id,
           author_name: profile.full_name || "",
+          author_avatar_url: profile.avatar_url || "",
           body,
         }),
       );
@@ -1128,9 +1129,6 @@ function App() {
                           Remover foto
                         </button>
                       )}
-                      <small className="helper">
-                        Otimizada automaticamente em WebP.
-                      </small>
                     </div>
                   </div>
                   <form

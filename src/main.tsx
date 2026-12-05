@@ -28,6 +28,7 @@ import { supabase as db } from "./supabase";
 import type { Session } from "@supabase/supabase-js";
 import "./style.css";
 import {
+  Avatar,
   Dove,
   MoreView,
   HomeView,
@@ -38,7 +39,7 @@ import {
 } from "./community";
 import "./family.css";
 import { Serving, EventJourney, ChurchCareSettings } from "./care";
-import { prepareImage } from "./images";
+import { prepareAvatar, prepareImage } from "./images";
 import { Composer } from "./composer";
 import { PublicPost, DownloadPage } from "./public";
 type Row = Record<string, any>;
@@ -1048,6 +1049,90 @@ function App() {
               <div className="settings-grid">
                 <section className="panel">
                   <h2>Meus dados</h2>
+                  <div className="settings-avatar-row">
+                    <Avatar
+                      name={profile.full_name}
+                      url={profile.avatar_url}
+                      className="settings-avatar"
+                    />
+                    <div className="settings-avatar-actions">
+                      <label className="button-link secondary">
+                        {busy
+                          ? "Salvando…"
+                          : profile.avatar_url
+                            ? "Alterar foto"
+                            : "Adicionar foto"}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          hidden
+                          disabled={busy}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.currentTarget.value = "";
+                            if (!file) return;
+                            const oldMarker =
+                              "/storage/v1/object/public/church-branding/";
+                            const prevUrl = String(profile.avatar_url || "");
+                            const oldPath = prevUrl.includes(oldMarker)
+                              ? prevUrl.split(oldMarker)[1]
+                              : "";
+                            act(async () => {
+                              const prep = await prepareAvatar(file);
+                              const path = `avatars/${profile.id}/${crypto.randomUUID()}.webp`;
+                              await result(
+                                db.storage
+                                  .from("church-branding")
+                                  .upload(path, prep.blob, {
+                                    contentType: "image/webp",
+                                    upsert: false,
+                                  }),
+                              );
+                              const url = publicImageUrl(path);
+                              await result(db.rpc("set_avatar", { url }));
+                              if (oldPath) {
+                                db.storage
+                                  .from("church-branding")
+                                  .remove([oldPath])
+                                  .catch(() => {});
+                              }
+                              await identity();
+                            }, "Foto de perfil atualizada.");
+                          }}
+                        />
+                      </label>
+                      {profile.avatar_url && (
+                        <button
+                          type="button"
+                          className="text-btn"
+                          disabled={busy}
+                          onClick={() => {
+                            const oldMarker =
+                              "/storage/v1/object/public/church-branding/";
+                            const prevUrl = String(profile.avatar_url || "");
+                            const oldPath = prevUrl.includes(oldMarker)
+                              ? prevUrl.split(oldMarker)[1]
+                              : "";
+                            act(async () => {
+                              await result(db.rpc("set_avatar", { url: "" }));
+                              if (oldPath) {
+                                db.storage
+                                  .from("church-branding")
+                                  .remove([oldPath])
+                                  .catch(() => {});
+                              }
+                              await identity();
+                            }, "Foto de perfil removida.");
+                          }}
+                        >
+                          Remover foto
+                        </button>
+                      )}
+                      <small className="helper">
+                        Otimizada automaticamente em WebP.
+                      </small>
+                    </div>
+                  </div>
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -1560,7 +1645,7 @@ function People({ people, ministries, admin, busy, act, refresh }: any) {
           )
           .map((p: Row) => (
             <article className="person-row" key={p.id}>
-              <span className="avatar">{p.full_name.charAt(0)}</span>
+              <Avatar name={p.full_name} url={p.avatar_url} />
               <div>
                 <h3>{p.full_name}</h3>
                 <p>

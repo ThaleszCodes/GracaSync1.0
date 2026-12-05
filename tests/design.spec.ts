@@ -543,3 +543,73 @@ test("post público isolado e rota de download convidam a instalar", async ({
     fullPage: true,
   });
 });
+
+test("foto de perfil otimiza para WebP e salva no perfil", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let avatarUrl = "";
+  let uploadedPath = "";
+  let uploadedType = "";
+
+  await setup(page);
+
+  await page.route("**/rest/v1/profiles*", async (route) => {
+    const profileRow = {
+      id: uid,
+      church_id: cid,
+      ministry_id: "m1",
+      full_name: "Ana Souza",
+      member_type: "membro",
+      role: "member",
+      avatar_url: avatarUrl,
+    };
+    const accept = route.request().headers().accept || "";
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(
+        accept.includes("vnd.pgrst.object") ? profileRow : [profileRow],
+      ),
+    });
+  });
+
+  await page.route("**/storage/v1/object/church-branding/**", async (route) => {
+    if (route.request().method() === "POST") {
+      uploadedPath = new URL(route.request().url()).pathname;
+      uploadedType = route.request().postDataBuffer()?.toString("latin1") || "";
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ Key: uploadedPath }),
+      });
+    }
+    return route.fulfill({ status: 200, body: "" });
+  });
+
+  await page.route("**/rest/v1/rpc/set_avatar", async (route) => {
+    const body = route.request().postDataJSON();
+    avatarUrl = String(body?.url || "");
+    return route.fulfill({ status: 200, contentType: "application/json", body: "null" });
+  });
+
+  // 1x1 PNG pixel
+  const pngBytes = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  );
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Mais" }).click();
+  await page.getByRole("button", { name: /Ana Souza/ }).click();
+  await expect(page.getByRole("heading", { name: "Meus dados" })).toBeVisible();
+
+  await page.locator('.settings-avatar-actions input[type="file"]').setInputFiles({
+    name: "foto.png",
+    mimeType: "image/png",
+    buffer: pngBytes,
+  });
+
+  await expect(page.getByText("Foto de perfil atualizada.")).toBeVisible();
+  expect(uploadedPath).toMatch(/\/avatars\/.+\.webp$/);
+  expect(uploadedType).toContain("image/webp");
+  expect(avatarUrl).toMatch(/\.webp$/);
+});

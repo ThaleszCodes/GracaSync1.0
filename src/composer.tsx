@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { supabase as db } from "./supabase";
 import { prepareImage } from "./images";
-import { publicImageUrl } from "./community";
+import { Avatar, publicImageUrl } from "./community";
 
 type R = Record<string, any>;
 type Fresh = { file: File; url: string };
@@ -168,9 +168,11 @@ export function Composer({
     >
       <form className="composer-form" onSubmit={submit}>
         <header className="composer-head">
-          <span className="avatar composer-avatar" aria-hidden="true">
-            {(profile?.full_name || "G").charAt(0).toUpperCase()}
-          </span>
+          <Avatar
+            name={profile?.full_name}
+            url={profile?.avatar_url}
+            className="composer-avatar"
+          />
           <div className="composer-who">
             <strong>{profile?.full_name || "Você"}</strong>
             <small>

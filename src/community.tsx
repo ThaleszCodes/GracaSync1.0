@@ -35,6 +35,23 @@ export function publicImageUrl(path: string) {
   return db.storage.from("church-branding").getPublicUrl(path).data.publicUrl;
 }
 
+export function Avatar({
+  name,
+  url,
+  className = "",
+}: {
+  name?: string;
+  url?: string;
+  className?: string;
+}) {
+  const initial = (name || "G").trim().charAt(0).toUpperCase() || "G";
+  return (
+    <span className={`avatar ${className}`.trim()} aria-hidden="true">
+      {url ? <img src={url} alt="" loading="lazy" /> : initial}
+    </span>
+  );
+}
+
 // Renders **negrito**, *itálico* and bare links. Everything is escaped first,
 // so the resulting HTML is safe to inject.
 export function richBody(text: string) {
@@ -527,9 +544,11 @@ export function MoreView({
   return (
     <div className="more-page">
       <button className="profile-link" onClick={() => go("settings")}>
-        <span className="avatar profile-avatar">
-          {profile.full_name.charAt(0)}
-        </span>
+        <Avatar
+          name={profile.full_name}
+          url={profile.avatar_url}
+          className="profile-avatar"
+        />
         <span>
           <strong>{profile.full_name}</strong>
           <small>{church?.name}</small>

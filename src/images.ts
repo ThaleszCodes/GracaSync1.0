@@ -104,3 +104,44 @@ export async function prepareImage(
     source.close();
   }
 }
+
+const AVATAR_EDGE = 512;
+
+export async function prepareAvatar(file: File): Promise<Prepared> {
+  if (!EXTENSIONS[file.type])
+    throw new Error("Use imagens nos formatos JPG, PNG ou WebP.");
+  let source: ImageBitmap;
+  try {
+    source = await createImageBitmap(file);
+  } catch {
+    throw new Error("Não conseguimos abrir esta imagem. Tente outra.");
+  }
+  try {
+    const side = Math.min(source.width, source.height);
+    const sx = Math.floor((source.width - side) / 2);
+    const sy = Math.floor((source.height - side) / 2);
+    const target = Math.min(AVATAR_EDGE, side);
+    const canvas = document.createElement("canvas");
+    canvas.width = target;
+    canvas.height = target;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Não foi possível preparar a foto.");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(source, sx, sy, side, side, 0, 0, target, target);
+    const blob = await new Promise<Blob | null>((done) =>
+      canvas.toBlob(done, "image/webp", 0.86),
+    );
+    if (!blob || blob.type !== "image/webp")
+      throw new Error("Seu navegador não conseguiu converter a foto para WebP.");
+    return {
+      blob,
+      ext: "webp",
+      type: "image/webp",
+      width: target,
+      height: target,
+    };
+  } finally {
+    source.close();
+  }
+}

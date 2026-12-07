@@ -143,7 +143,12 @@ export function EventJourney({
       </button>
       <img
         className="journey-cover"
-        src={church?.cover_url || "/community-welcome.jpg"}
+        src={
+          event.banner_16_9_url ||
+          event.banner_url ||
+          church?.cover_url ||
+          "/community-welcome.jpg"
+        }
         alt="Comunidade da igreja"
       />
       <h2>{event.title}</h2>
@@ -274,14 +279,18 @@ export function ChurchCareSettings({ church, busy, act, reload }: R) {
         </p>
       )}
       {[
-        ["cover_url", "Foto da comunidade"],
-        ["logo_url", "Logo da igreja"],
-        ["pastor_photo_url", "Foto da liderança pastoral"],
+        ["cover_url", "Foto da comunidade (formato 16:9)"],
+        ["logo_url", "Logo da igreja (formato 1:1)"],
+        ["pastor_photo_url", "Foto da liderança pastoral (formato 16:9)"],
       ].map(([field, label]) => (
         <label className="field" key={field}>
           <span>{label}</span>
           {church[field] && (
-            <img className="branding-preview" src={church[field]} alt={label} />
+            <img
+              className={`branding-preview ${field === "logo_url" ? "square" : "wide-16x9"}`}
+              src={church[field]}
+              alt={label}
+            />
           )}
           <input
             type="file"

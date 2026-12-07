@@ -9,7 +9,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import { prepareSquareBanner } from "./images";
+import { prepareBanner16x9, prepareSquareBanner } from "./images";
 import { supabase as db } from "./supabase";
 
 type EventWizardProps = {
@@ -55,14 +55,19 @@ export function EventWizard({
   const [bannerFile, setBannerFile] = useState<File | null>(null);
   const [bannerPreview, setBannerPreview] = useState<string>("");
   const [bannerMeta, setBannerMeta] = useState<string>("");
+  const [banner16x9File, setBanner16x9File] = useState<File | null>(null);
+  const [banner16x9Preview, setBanner16x9Preview] = useState<string>("");
+  const [banner16x9Meta, setBanner16x9Meta] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const file16x9Ref = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     return () => {
       if (bannerPreview) URL.revokeObjectURL(bannerPreview);
+      if (banner16x9Preview) URL.revokeObjectURL(banner16x9Preview);
     };
-  }, [bannerPreview]);
+  }, [bannerPreview, banner16x9Preview]);
 
   const steps = [
     { label: "O Convite", hint: "Qual é o nome deste encontro?" },
@@ -92,6 +97,21 @@ export function EventWizard({
     }
   }
 
+  async function handlePickBanner16x9(file: File | undefined) {
+    if (!file) return;
+    try {
+      const prepared = await prepareBanner16x9(file);
+      if (banner16x9Preview) URL.revokeObjectURL(banner16x9Preview);
+      const url = URL.createObjectURL(prepared.blob);
+      setBanner16x9File(file);
+      setBanner16x9Preview(url);
+      const kb = Math.max(1, Math.round(prepared.blob.size / 1024));
+      setBanner16x9Meta(`${prepared.width}×${prepared.height} · WebP · ${kb} KB`);
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Erro ao processar imagem 16:9.");
+    }
+  }
+
   async function handlePublish() {
     if (busy) return;
     setBusy(true);
@@ -111,6 +131,21 @@ export function EventWizard({
           .publicUrl;
       }
 
+      let banner16x9Url: string | null = null;
+      if (banner16x9File) {
+        const prepared = await prepareBanner16x9(banner16x9File);
+        const path = `${churchId}/events/${crypto.randomUUID()}-16x9.${prepared.ext}`;
+        const up = await db.storage
+          .from("church-branding")
+          .upload(path, prepared.blob, {
+            contentType: prepared.type,
+            upsert: false,
+          });
+        if (up.error) throw up.error;
+        banner16x9Url = db.storage.from("church-branding").getPublicUrl(path)
+          .data.publicUrl;
+      }
+
       const ins = await db.from("events").insert({
         church_id: churchId,
         title: title.trim(),
@@ -118,6 +153,7 @@ export function EventWizard({
         starts_at: new Date(startsAt).toISOString(),
         location: location.trim() || null,
         banner_url: bannerUrl,
+        banner_16_9_url: banner16x9Url,
       });
       if (ins.error) throw ins.error;
 
@@ -326,6 +362,15 @@ export function EventWizard({
                   hidden
                   onChange={(e) => handlePickBanner(e.target.files?.[0])}
                 />
+                <input
+                  ref={file16x9Ref}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  hidden
+                  onChange={(e) => handlePickBanner16x9(e.target.files?.[0])}
+                />
+
+                <span className="wizard-label">Banner 1:1 (Card do encontro)</span>
                 {bannerPreview ? (
                   <div className="wizard-banner-actions">
                     <span className="wizard-banner-meta">{bannerMeta}</span>
@@ -335,7 +380,7 @@ export function EventWizard({
                         className="secondary"
                         onClick={() => fileRef.current?.click()}
                       >
-                        Trocar imagem
+                        Trocar 1:1
                       </button>
                       <button
                         type="button"
@@ -365,6 +410,53 @@ export function EventWizard({
                       Recorte quadrado e compressão WebP automáticos para
                       carregar rápido no celular.
                     </span>
+                  </button>
+                )}
+
+                <span className="wizard-label" style={{ marginTop: 8 }}>
+                  Banner 16:9 (Capa widescreen · opcional)
+                </span>
+                {banner16x9Preview ? (
+                  <div className="wizard-banner-preview">
+                    <div className="encontro-banner-16x9">
+                      <img src={banner16x9Preview} alt="Prévia 16:9" />
+                    </div>
+                    <div className="wizard-banner-actions">
+                      <span className="wizard-banner-meta">{banner16x9Meta}</span>
+                      <div className="wizard-banner-btns">
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => file16x9Ref.current?.click()}
+                        >
+                          Trocar 16:9
+                        </button>
+                        <button
+                          type="button"
+                          className="text-btn"
+                          onClick={() => {
+                            setBanner16x9File(null);
+                            setBanner16x9Preview("");
+                            setBanner16x9Meta("");
+                          }}
+                        >
+                          <Trash2 size={16} />
+                          Remover
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="wizard-dropzone wizard-dropzone-wide"
+                    onClick={() => file16x9Ref.current?.click()}
+                  >
+                    <span className="wizard-dropzone-icon">
+                      <ImagePlus size={24} />
+                    </span>
+                    <strong>Escolher banner 16:9</strong>
+                    <span>Formato horizontal (1280×720 WebP) para capa.</span>
                   </button>
                 )}
               </div>

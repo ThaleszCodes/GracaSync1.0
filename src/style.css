@@ -1616,15 +1616,15 @@ footer span {
   max-height: 200px;
 }
 
-/* Padronização 16:9 para banners na tela inicial, dentro dos eventos e na aba Igreja */
+/* Design se adapta naturalmente à proporção da imagem */
 .journey-cover,
 .home-hero img,
 .church-cover,
 .branding-preview.wide-16x9 {
   width: 100%;
-  aspect-ratio: 16 / 9;
   height: auto;
-  object-fit: cover;
+  max-height: 460px;
+  object-fit: contain;
   border-radius: 16px;
   display: block;
 }

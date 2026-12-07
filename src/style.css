@@ -1451,3 +1451,146 @@ footer span {
     transition: none;
   }
 }
+
+/* Estúdio de Criação de Encontro (Full-page, sem modal) */
+.studio-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-bottom: 32px;
+  animation: wizardFade 0.25s ease;
+}
+
+.studio-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.studio-dots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.studio-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(7, 27, 70, 0.16);
+  background: #ffffff;
+  color: rgba(7, 27, 70, 0.6);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: default;
+  transition: all 0.2s ease;
+}
+
+.studio-dot.done {
+  background: rgba(22, 118, 232, 0.12);
+  border-color: #1676e8;
+  color: #1676e8;
+  cursor: pointer;
+}
+
+.studio-dot.active {
+  background: #1676e8;
+  border-color: #1676e8;
+  color: #ffffff;
+  transform: scale(1.08);
+}
+
+.studio-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 28px;
+  align-items: start;
+}
+
+@media (min-width: 820px) {
+  .studio-layout {
+    grid-template-columns: 320px 1fr;
+    gap: 36px;
+  }
+}
+
+.studio-preview-sticky {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (min-width: 820px) {
+  .studio-preview-sticky {
+    position: sticky;
+    top: 24px;
+  }
+}
+
+.studio-preview-tag {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #e9a51b;
+}
+
+.studio-form-col {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.studio-header h1 {
+  margin: 4px 0 0;
+  font-size: 26px;
+  line-height: 1.2;
+  color: #071b46;
+}
+
+.studio-kicker {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1676e8;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.studio-stage {
+  animation: wizardStepIn 0.25s ease;
+}
+
+.studio-ready {
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: rgba(22, 118, 232, 0.06);
+  border: 1px solid rgba(22, 118, 232, 0.16);
+  color: #071b46;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.studio-ready p {
+  margin: 0;
+}
+
+.studio-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-page,
+  .studio-stage,
+  .studio-dot {
+    animation: none;
+    transition: none;
+  }
+}

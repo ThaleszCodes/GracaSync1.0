@@ -781,7 +781,19 @@ function App() {
                 </p>
               </section>
             )}
-            {page === "events" && (
+            {page === "events" && eventWizardOpen && (
+              <EventWizard
+                churchId={cid}
+                churchName={church?.name}
+                churchAddress={church?.address}
+                onClose={() => setEventWizardOpen(false)}
+                onCreated={async () => {
+                  await load();
+                }}
+                onError={(msg) => setError(msg)}
+              />
+            )}
+            {page === "events" && !eventWizardOpen && (
               <>
                 <Section
                   title="Encontros"
@@ -1359,16 +1371,6 @@ function App() {
           );
         })}
       </nav>
-      <EventWizard
-        open={eventWizardOpen}
-        churchId={cid}
-        churchAddress={church?.address}
-        onClose={() => setEventWizardOpen(false)}
-        onCreated={async () => {
-          await load();
-        }}
-        onError={(msg) => setError(msg)}
-      />
       {modal &&
         (modal.table === "announcements" ? (
           <Composer

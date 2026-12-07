@@ -8,14 +8,13 @@ import {
   MapPin,
   Sparkles,
   Trash2,
-  X,
 } from "lucide-react";
 import { prepareSquareBanner } from "./images";
 import { supabase as db } from "./supabase";
 
 type EventWizardProps = {
-  open: boolean;
   churchId: string;
+  churchName?: string | null;
   churchAddress?: string | null;
   onClose: () => void;
   onCreated: () => Promise<void>;
@@ -41,8 +40,8 @@ function nextWeekdayIso(targetDay: number, hour: number): string {
 }
 
 export function EventWizard({
-  open,
   churchId,
+  churchName,
   churchAddress,
   onClose,
   onCreated,
@@ -60,31 +59,16 @@ export function EventWizard({
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (!open) return;
-    setStep(0);
-    setTitle("");
-    setDescription("");
-    setStartsAt("");
-    setLocation("");
-    setBannerFile(null);
-    setBannerPreview("");
-    setBannerMeta("");
-    setBusy(false);
-  }, [open]);
-
-  useEffect(() => {
     return () => {
       if (bannerPreview) URL.revokeObjectURL(bannerPreview);
     };
   }, [bannerPreview]);
 
-  if (!open) return null;
-
   const steps = [
-    { label: "O Encontro", hint: "Dê um nome e um convite acolhedor" },
-    { label: "Quando e Onde", hint: "Defina a data, horário e local" },
-    { label: "Banner 1:1", hint: "Uma imagem quadrada otimizada" },
-    { label: "Revisão", hint: "Veja como vai aparecer para a igreja" },
+    { label: "O Convite", hint: "Qual é o nome deste encontro?" },
+    { label: "Quando e Onde", hint: "Quando a igreja se reúne?" },
+    { label: "Arte 1:1", hint: "Escolha a imagem quadrada do encontro" },
+    { label: "Publicar", hint: "Tudo pronto para convidar a igreja" },
   ];
 
   const canNext =
@@ -158,150 +142,191 @@ export function EventWizard({
         hour: "2-digit",
         minute: "2-digit",
       })
-    : "Data a definir";
+    : "Data e horário a definir";
 
   return (
-    <div
-      className="wizard-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Criar novo encontro"
-    >
-      <div className="wizard-sheet">
-        <header className="wizard-header">
-          <div className="wizard-step-meta">
-            <span className="wizard-kicker">
-              Etapa {step + 1} de {steps.length} · {steps[step].label}
-            </span>
-            <h2>{steps[step].hint}</h2>
-          </div>
-          <button
-            type="button"
-            className="wizard-close"
-            onClick={onClose}
-            aria-label="Fechar criação de encontro"
-          >
-            <X size={20} />
-          </button>
-        </header>
-
-        <div className="wizard-progress" aria-hidden="true">
-          <div
-            className="wizard-progress-bar"
-            style={{ width: `${((step + 1) / steps.length) * 100}%` }}
-          />
+    <section className="studio-page" aria-label="Criar novo encontro">
+      <div className="studio-topbar">
+        <button
+          type="button"
+          className="text-btn"
+          onClick={onClose}
+          disabled={busy}
+        >
+          <ArrowLeft size={18} />
+          Voltar para Encontros
+        </button>
+        <div className="studio-dots" aria-label="Progresso">
+          {steps.map((s, i) => (
+            <button
+              key={s.label}
+              type="button"
+              className={`studio-dot ${i === step ? "active" : i < step ? "done" : ""}`}
+              onClick={() => {
+                if (i < step) setStep(i);
+              }}
+              aria-label={`Etapa ${i + 1}: ${s.label}`}
+            >
+              <span>{i + 1}</span>
+            </button>
+          ))}
         </div>
+      </div>
 
-        <div className="wizard-body" key={step}>
-          {step === 0 && (
-            <div className="wizard-stage">
-              <label className="wizard-label" htmlFor="ew-title">
-                Nome do encontro
-              </label>
-              <input
-                id="ew-title"
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Ex.: Culto de Celebração"
-                autoFocus
-              />
-              <div className="wizard-chips">
-                {QUICK_TITLES.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    className={`wizard-chip ${title === item ? "active" : ""}`}
-                    onClick={() => setTitle(item)}
-                  >
-                    <Sparkles size={14} />
-                    {item}
-                  </button>
-                ))}
+      <div className="studio-layout">
+        <aside className="studio-preview-col" aria-label="Prévia do convite">
+          <div className="studio-preview-sticky">
+            <span className="studio-preview-tag">
+              {churchName || "Sua Igreja"} · Prévia ao vivo
+            </span>
+            <article className="encontro-card preview">
+              <div className="encontro-banner">
+                {bannerPreview ? (
+                  <img src={bannerPreview} alt={title || "Encontro"} />
+                ) : (
+                  <div className="encontro-banner-fallback">
+                    <CalendarDays size={32} />
+                    <span>{title || "Novo Encontro"}</span>
+                  </div>
+                )}
+                <span className="encontro-badge">ENCONTRO</span>
               </div>
-
-              <label className="wizard-label" htmlFor="ew-desc">
-                Convite e detalhes (opcional)
-              </label>
-              <textarea
-                id="ew-desc"
-                rows={4}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Conte o que Deus está preparando para este momento..."
-              />
-            </div>
-          )}
-
-          {step === 1 && (
-            <div className="wizard-stage">
-              <label className="wizard-label" htmlFor="ew-date">
-                Data e horário
-              </label>
-              <input
-                id="ew-date"
-                type="datetime-local"
-                value={startsAt}
-                onChange={(e) => setStartsAt(e.target.value)}
-              />
-              <div className="wizard-chips">
-                <button
-                  type="button"
-                  className="wizard-chip"
-                  onClick={() => setStartsAt(nextWeekdayIso(0, 19))}
-                >
-                  <CalendarDays size={14} />
-                  Próximo Domingo · 19h
-                </button>
-                <button
-                  type="button"
-                  className="wizard-chip"
-                  onClick={() => setStartsAt(nextWeekdayIso(6, 19))}
-                >
-                  <CalendarDays size={14} />
-                  Próximo Sábado · 19h
-                </button>
+              <div className="encontro-body">
+                <h3>{title || "Nome do encontro"}</h3>
+                {description && (
+                  <p className="prewrap encontro-desc">{description}</p>
+                )}
+                <div className="encontro-meta">
+                  <span>
+                    <CalendarDays size={16} />
+                    {formattedDate}
+                  </span>
+                  {location && (
+                    <span>
+                      <MapPin size={16} />
+                      {location}
+                    </span>
+                  )}
+                </div>
               </div>
+            </article>
+          </div>
+        </aside>
 
-              <label className="wizard-label" htmlFor="ew-loc">
-                Local do encontro
-              </label>
-              <input
-                id="ew-loc"
-                type="text"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                placeholder="Ex.: Templo Principal"
-              />
-              {churchAddress && (
+        <div className="studio-form-col">
+          <header className="studio-header">
+            <span className="studio-kicker">
+              {steps[step].label} · {step + 1}/{steps.length}
+            </span>
+            <h1>{steps[step].hint}</h1>
+          </header>
+
+          <div className="studio-stage" key={step}>
+            {step === 0 && (
+              <div className="wizard-stage">
+                <label className="wizard-label" htmlFor="ew-title">
+                  Nome do encontro
+                </label>
+                <input
+                  id="ew-title"
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Ex.: Culto de Celebração"
+                  autoFocus
+                />
+                <div className="wizard-chips">
+                  {QUICK_TITLES.map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      className={`wizard-chip ${title === item ? "active" : ""}`}
+                      onClick={() => setTitle(item)}
+                    >
+                      <Sparkles size={14} />
+                      {item}
+                    </button>
+                  ))}
+                </div>
+
+                <label className="wizard-label" htmlFor="ew-desc">
+                  Convite e detalhes (opcional)
+                </label>
+                <textarea
+                  id="ew-desc"
+                  rows={4}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Conte o que Deus está preparando para este momento..."
+                />
+              </div>
+            )}
+
+            {step === 1 && (
+              <div className="wizard-stage">
+                <label className="wizard-label" htmlFor="ew-date">
+                  Data e horário
+                </label>
+                <input
+                  id="ew-date"
+                  type="datetime-local"
+                  value={startsAt}
+                  onChange={(e) => setStartsAt(e.target.value)}
+                />
                 <div className="wizard-chips">
                   <button
                     type="button"
                     className="wizard-chip"
-                    onClick={() => setLocation(churchAddress)}
+                    onClick={() => setStartsAt(nextWeekdayIso(0, 19))}
                   >
-                    <MapPin size={14} />
-                    Usar endereço da igreja
+                    <CalendarDays size={14} />
+                    Próximo Domingo · 19h
+                  </button>
+                  <button
+                    type="button"
+                    className="wizard-chip"
+                    onClick={() => setStartsAt(nextWeekdayIso(6, 19))}
+                  >
+                    <CalendarDays size={14} />
+                    Próximo Sábado · 19h
                   </button>
                 </div>
-              )}
-            </div>
-          )}
 
-          {step === 2 && (
-            <div className="wizard-stage">
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                hidden
-                onChange={(e) => handlePickBanner(e.target.files?.[0])}
-              />
-              {bannerPreview ? (
-                <div className="wizard-banner-preview">
-                  <div className="encontro-banner">
-                    <img src={bannerPreview} alt="Prévia do banner 1:1" />
+                <label className="wizard-label" htmlFor="ew-loc">
+                  Local do encontro
+                </label>
+                <input
+                  id="ew-loc"
+                  type="text"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder="Ex.: Templo Principal"
+                />
+                {churchAddress && (
+                  <div className="wizard-chips">
+                    <button
+                      type="button"
+                      className="wizard-chip"
+                      onClick={() => setLocation(churchAddress)}
+                    >
+                      <MapPin size={14} />
+                      Usar endereço da igreja
+                    </button>
                   </div>
+                )}
+              </div>
+            )}
+
+            {step === 2 && (
+              <div className="wizard-stage">
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  hidden
+                  onChange={(e) => handlePickBanner(e.target.files?.[0])}
+                />
+                {bannerPreview ? (
                   <div className="wizard-banner-actions">
                     <span className="wizard-banner-meta">{bannerMeta}</span>
                     <div className="wizard-banner-btns">
@@ -326,100 +351,67 @@ export function EventWizard({
                       </button>
                     </div>
                   </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className="wizard-dropzone"
-                  onClick={() => fileRef.current?.click()}
-                >
-                  <span className="wizard-dropzone-icon">
-                    <ImagePlus size={28} />
-                  </span>
-                  <strong>Escolher banner 1:1</strong>
-                  <span>
-                    Recorte quadrado e compressão WebP automáticos para carregar
-                    rápido no celular.
-                  </span>
-                </button>
-              )}
-            </div>
-          )}
-
-          {step === 3 && (
-            <div className="wizard-stage">
-              <article className="encontro-card preview">
-                <div className="encontro-banner">
-                  {bannerPreview ? (
-                    <img src={bannerPreview} alt={title || "Encontro"} />
-                  ) : (
-                    <div className="encontro-banner-fallback">
-                      <CalendarDays size={32} />
-                      <span>{title || "Novo Encontro"}</span>
-                    </div>
-                  )}
-                  <span className="encontro-badge">ENCONTRO</span>
-                </div>
-                <div className="encontro-body">
-                  <h3>{title || "Sem título"}</h3>
-                  {description && <p className="prewrap">{description}</p>}
-                  <div className="encontro-meta">
-                    <span>
-                      <CalendarDays size={16} />
-                      {formattedDate}
+                ) : (
+                  <button
+                    type="button"
+                    className="wizard-dropzone"
+                    onClick={() => fileRef.current?.click()}
+                  >
+                    <span className="wizard-dropzone-icon">
+                      <ImagePlus size={28} />
                     </span>
-                    {location && (
-                      <span>
-                        <MapPin size={16} />
-                        {location}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </article>
-            </div>
-          )}
+                    <strong>Escolher banner 1:1</strong>
+                    <span>
+                      Recorte quadrado e compressão WebP automáticos para
+                      carregar rápido no celular.
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {step === 3 && (
+              <div className="studio-ready">
+                <p>
+                  Confira a prévia do convite. Ao publicar, o encontro já fica
+                  disponível na aba <strong>Encontros</strong> para toda a
+                  igreja confirmar presença.
+                </p>
+              </div>
+            )}
+          </div>
+
+          <footer className="studio-actions">
+            {step > 0 && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setStep((s) => s - 1)}
+                disabled={busy}
+              >
+                <ArrowLeft size={18} />
+                Voltar
+              </button>
+            )}
+
+            {step < steps.length - 1 ? (
+              <button
+                type="button"
+                disabled={!canNext}
+                onClick={() => setStep((s) => s + 1)}
+              >
+                {step === 2 && !bannerPreview ? "Pular banner" : "Continuar"}
+                <ArrowRight size={18} />
+              </button>
+            ) : (
+              <button type="button" disabled={busy} onClick={handlePublish}>
+                <Check size={18} />
+                {busy ? "Publicando..." : "Publicar encontro"}
+              </button>
+            )}
+          </footer>
         </div>
-
-        <footer className="wizard-footer">
-          {step > 0 ? (
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => setStep((s) => s - 1)}
-              disabled={busy}
-            >
-              <ArrowLeft size={18} />
-              Voltar
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="text-btn"
-              onClick={onClose}
-              disabled={busy}
-            >
-              Cancelar
-            </button>
-          )}
-
-          {step < steps.length - 1 ? (
-            <button
-              type="button"
-              disabled={!canNext}
-              onClick={() => setStep((s) => s + 1)}
-            >
-              {step === 2 && !bannerPreview ? "Pular banner" : "Continuar"}
-              <ArrowRight size={18} />
-            </button>
-          ) : (
-            <button type="button" disabled={busy} onClick={handlePublish}>
-              <Check size={18} />
-              {busy ? "Publicando..." : "Publicar encontro"}
-            </button>
-          )}
-        </footer>
       </div>
-    </div>
+    </section>
   );
 }

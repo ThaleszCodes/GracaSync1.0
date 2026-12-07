@@ -1095,3 +1095,359 @@ footer span {
 .sidebar {
   overflow-y: auto;
 }
+
+/* Encontros (1:1 Banners) */
+.encontros-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 20px;
+}
+
+.encontro-card {
+  background: #ffffff;
+  border: 1px solid rgba(7, 27, 70, 0.08);
+  border-radius: 20px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.encontro-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(7, 27, 70, 0.08);
+}
+
+.encontro-banner-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  width: 100%;
+  cursor: pointer;
+  display: block;
+}
+
+.encontro-banner {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  background: linear-gradient(145deg, #eef4fc 0%, #dbe9fa 100%);
+}
+
+.encontro-banner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.encontro-banner-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  color: #1676e8;
+  font-weight: 600;
+}
+
+.encontro-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(7, 27, 70, 0.82);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  backdrop-filter: blur(6px);
+}
+
+.encontro-badge.past {
+  background: rgba(7, 27, 70, 0.55);
+}
+
+.encontro-body {
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+}
+
+.encontro-body h2,
+.encontro-body h3 {
+  margin: 0;
+}
+
+.encontro-desc {
+  margin: 0;
+  color: rgba(7, 27, 70, 0.78);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.encontro-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  color: rgba(7, 27, 70, 0.75);
+}
+
+.encontro-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.encontro-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+/* Onboarding Wizard de Criação de Encontro */
+.wizard-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(7, 27, 70, 0.45);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: wizardFade 0.22s ease;
+}
+
+@media (min-width: 640px) {
+  .wizard-backdrop {
+    align-items: center;
+    padding: 24px;
+  }
+}
+
+.wizard-sheet {
+  width: 100%;
+  max-width: 520px;
+  max-height: 92dvh;
+  background: #ffffff;
+  border-radius: 24px 24px 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 24px 48px rgba(7, 27, 70, 0.22);
+  animation: wizardSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (min-width: 640px) {
+  .wizard-sheet {
+    border-radius: 24px;
+  }
+}
+
+.wizard-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 22px 14px;
+}
+
+.wizard-kicker {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #1676e8;
+  margin-bottom: 4px;
+}
+
+.wizard-header h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.25;
+  color: #071b46;
+}
+
+.wizard-close {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 0;
+  background: rgba(7, 27, 70, 0.06);
+  color: #071b46;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.wizard-progress {
+  height: 4px;
+  background: rgba(22, 118, 232, 0.12);
+  width: 100%;
+}
+
+.wizard-progress-bar {
+  height: 100%;
+  background: #1676e8;
+  transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wizard-body {
+  padding: 20px 22px;
+  overflow-y: auto;
+  flex: 1;
+  animation: wizardStepIn 0.25s ease;
+}
+
+.wizard-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wizard-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #071b46;
+}
+
+.wizard-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wizard-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(7, 27, 70, 0.14);
+  background: #ffffff;
+  color: #071b46;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  min-height: 36px;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.wizard-chip.active,
+.wizard-chip:hover {
+  background: rgba(22, 118, 232, 0.1);
+  border-color: #1676e8;
+  color: #1676e8;
+}
+
+.wizard-dropzone {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-height: 320px;
+  border: 2px dashed rgba(22, 118, 232, 0.35);
+  border-radius: 20px;
+  background: rgba(22, 118, 232, 0.04);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  color: #071b46;
+  cursor: pointer;
+}
+
+.wizard-dropzone-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: rgba(22, 118, 232, 0.12);
+  color: #1676e8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wizard-dropzone span {
+  font-size: 14px;
+  color: rgba(7, 27, 70, 0.7);
+  max-width: 280px;
+}
+
+.wizard-banner-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wizard-banner-preview .encontro-banner {
+  border-radius: 18px;
+}
+
+.wizard-banner-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wizard-banner-meta {
+  font-size: 13px;
+  color: rgba(7, 27, 70, 0.65);
+}
+
+.wizard-banner-btns {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.wizard-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 22px calc(16px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid rgba(7, 27, 70, 0.08);
+  background: #ffffff;
+}
+
+@keyframes wizardFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes wizardSlideUp {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes wizardStepIn {
+  from { transform: translateX(10px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .encontro-card,
+  .wizard-backdrop,
+  .wizard-sheet,
+  .wizard-body,
+  .wizard-progress-bar {
+    animation: none;
+    transition: none;
+  }
+}

@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { supabase as db } from "./supabase";
 import type { Session } from "@supabase/supabase-js";
+import { EventWizard } from "./EventWizard";
 import "./style.css";
 import {
   Avatar,
@@ -132,6 +133,7 @@ function App() {
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [modal, setModal] = useState<{ table: string; row?: Row } | null>(null),
+    [eventWizardOpen, setEventWizardOpen] = useState(false),
     [mobile, setMobile] = useState(false),
     [recovery, setRecovery] = useState(false),
     [large, setLarge] = useState(
@@ -551,7 +553,7 @@ function App() {
     );
   const nav: [string, string, typeof Home][] = [
     ["home", "Início", Home],
-    ["events", "Eventos", CalendarDays],
+    ["events", "Encontros", CalendarDays],
     ["ministries", "Ministérios", HeartHandshake],
     ["tasks", "Voluntariado", ClipboardList],
     ["cells", "Células", MapPin],
@@ -567,7 +569,7 @@ function App() {
     prayers: "Pedidos de oração",
     help: "Como podemos ajudar?",
     accessibility: "Acessibilidade",
-    events: "Eventos e Cultos",
+    events: "Encontros",
     event: "Nosso encontro",
     ministries: "Encontre seu lugar para servir",
     tasks: manager ? "Organize o voluntariado" : "Meu voluntariado",
@@ -782,14 +784,14 @@ function App() {
             {page === "events" && (
               <>
                 <Section
-                  title="Encontros e celebrações"
+                  title="Encontros"
                   can={manager}
-                  add={() => setModal({ table: "events" })}
+                  add={() => setEventWizardOpen(true)}
                 />
                 {!rows("events").length ? (
-                  <Empty>Nenhum evento cadastrado.</Empty>
+                  <Empty>Nenhum encontro cadastrado.</Empty>
                 ) : (
-                  <div className="card-grid">
+                  <div className="encontros-grid">
                     {[...rows("events")]
                       .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
                       .map((e) => {
@@ -797,79 +799,113 @@ function App() {
                           (r) =>
                             r.event_id === e.id && r.user_id === profile.id,
                         );
+                        const past = new Date(e.starts_at) < new Date();
                         return (
-                          <article className="content-card" key={e.id}>
-                            <span className="eyebrow">
-                              {new Date(e.starts_at) < new Date()
-                                ? "REALIZADO"
-                                : "ENCONTRO"}
-                            </span>
-                            <h2>
-                              <button
-                                className="event-title-link"
-                                onClick={() => changePage("event", e.id)}
-                              >
-                                {e.title}
-                                <ChevronRight size={19} />
-                              </button>
-                            </h2>
-                            <p className="prewrap">{e.description}</p>
-                            <p>
-                              <CalendarDays size={18} />
-                              {date(e.starts_at)}
-                            </p>
-                            {e.location && (
-                              <p>
-                                <MapPin size={18} />
-                                {e.location}
-                              </p>
-                            )}
-                            {new Date(e.starts_at) >= new Date() && (
-                              <button
-                                className={joined ? "secondary" : ""}
-                                disabled={busy}
-                                onClick={() =>
-                                  act(
-                                    async () => {
-                                      await result(
-                                        joined
-                                          ? db
-                                              .from("event_responses")
-                                              .delete()
-                                              .eq("event_id", e.id)
-                                              .eq("user_id", profile.id)
-                                          : db.from("event_responses").insert({
-                                              event_id: e.id,
-                                              user_id: profile.id,
-                                              church_id: cid,
-                                            }),
-                                      );
-                                      await load();
-                                    },
-                                    joined
-                                      ? "Presença cancelada."
-                                      : "Presença confirmada!",
-                                  )
-                                }
-                              >
-                                {joined ? (
-                                  <>
-                                    <Check size={18} />
-                                    Confirmado · Cancelar
-                                  </>
-                                ) : (
-                                  "Confirmar presença"
-                                )}
-                              </button>
-                            )}
+                          <article className="encontro-card" key={e.id}>
                             <button
-                              className="text-btn"
+                              type="button"
+                              className="encontro-banner-btn"
                               onClick={() => changePage("event", e.id)}
+                              aria-label={`Abrir encontro ${e.title}`}
                             >
-                              Ver encontro e meu serviço
-                              <ChevronRight size={17} />
+                              <div className="encontro-banner">
+                                {e.banner_url ? (
+                                  <img
+                                    src={e.banner_url}
+                                    alt={e.title}
+                                    loading="lazy"
+                                  />
+                                ) : (
+                                  <div className="encontro-banner-fallback">
+                                    <CalendarDays size={32} />
+                                    <span>{e.title}</span>
+                                  </div>
+                                )}
+                                <span
+                                  className={`encontro-badge ${past ? "past" : ""}`}
+                                >
+                                  {past ? "REALIZADO" : "ENCONTRO"}
+                                </span>
+                              </div>
                             </button>
-                            {manager && actions("events", e)}
+                            <div className="encontro-body">
+                              <h2>
+                                <button
+                                  className="event-title-link"
+                                  onClick={() => changePage("event", e.id)}
+                                >
+                                  {e.title}
+                                  <ChevronRight size={19} />
+                                </button>
+                              </h2>
+                              {e.description && (
+                                <p className="prewrap encontro-desc">
+                                  {e.description}
+                                </p>
+                              )}
+                              <div className="encontro-meta">
+                                <span>
+                                  <CalendarDays size={16} />
+                                  {date(e.starts_at)}
+                                </span>
+                                {e.location && (
+                                  <span>
+                                    <MapPin size={16} />
+                                    {e.location}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="encontro-actions">
+                                {!past && (
+                                  <button
+                                    className={joined ? "secondary" : ""}
+                                    disabled={busy}
+                                    onClick={() =>
+                                      act(
+                                        async () => {
+                                          await result(
+                                            joined
+                                              ? db
+                                                  .from("event_responses")
+                                                  .delete()
+                                                  .eq("event_id", e.id)
+                                                  .eq("user_id", profile.id)
+                                              : db
+                                                  .from("event_responses")
+                                                  .insert({
+                                                    event_id: e.id,
+                                                    user_id: profile.id,
+                                                    church_id: cid,
+                                                  }),
+                                          );
+                                          await load();
+                                        },
+                                        joined
+                                          ? "Presença cancelada."
+                                          : "Presença confirmada!",
+                                      )
+                                    }
+                                  >
+                                    {joined ? (
+                                      <>
+                                        <Check size={18} />
+                                        Confirmado · Cancelar
+                                      </>
+                                    ) : (
+                                      "Confirmar presença"
+                                    )}
+                                  </button>
+                                )}
+                                <button
+                                  className="text-btn"
+                                  onClick={() => changePage("event", e.id)}
+                                >
+                                  Ver encontro e meu serviço
+                                  <ChevronRight size={17} />
+                                </button>
+                              </div>
+                              {manager && actions("events", e)}
+                            </div>
                           </article>
                         );
                       })}
@@ -1323,6 +1359,16 @@ function App() {
           );
         })}
       </nav>
+      <EventWizard
+        open={eventWizardOpen}
+        churchId={cid}
+        churchAddress={church?.address}
+        onClose={() => setEventWizardOpen(false)}
+        onCreated={async () => {
+          await load();
+        }}
+        onError={(msg) => setError(msg)}
+      />
       {modal &&
         (modal.table === "announcements" ? (
           <Composer

@@ -106,8 +106,13 @@ export async function prepareImage(
 }
 
 const AVATAR_EDGE = 512;
+const BANNER_EDGE = 1024;
 
-export async function prepareAvatar(file: File): Promise<Prepared> {
+async function prepareSquareImage(
+  file: File,
+  maxEdge: number,
+  errorLabel: string,
+): Promise<Prepared> {
   if (!EXTENSIONS[file.type])
     throw new Error("Use imagens nos formatos JPG, PNG ou WebP.");
   let source: ImageBitmap;
@@ -120,12 +125,12 @@ export async function prepareAvatar(file: File): Promise<Prepared> {
     const side = Math.min(source.width, source.height);
     const sx = Math.floor((source.width - side) / 2);
     const sy = Math.floor((source.height - side) / 2);
-    const target = Math.min(AVATAR_EDGE, side);
+    const target = Math.min(maxEdge, side);
     const canvas = document.createElement("canvas");
     canvas.width = target;
     canvas.height = target;
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Não foi possível preparar a foto.");
+    if (!ctx) throw new Error(`Não foi possível preparar ${errorLabel}.`);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(source, sx, sy, side, side, 0, 0, target, target);
@@ -133,7 +138,7 @@ export async function prepareAvatar(file: File): Promise<Prepared> {
       canvas.toBlob(done, "image/webp", 0.86),
     );
     if (!blob || blob.type !== "image/webp")
-      throw new Error("Seu navegador não conseguiu converter a foto para WebP.");
+      throw new Error(`Seu navegador não conseguiu converter ${errorLabel} para WebP.`);
     return {
       blob,
       ext: "webp",
@@ -144,4 +149,12 @@ export async function prepareAvatar(file: File): Promise<Prepared> {
   } finally {
     source.close();
   }
+}
+
+export async function prepareAvatar(file: File): Promise<Prepared> {
+  return prepareSquareImage(file, AVATAR_EDGE, "a foto");
+}
+
+export async function prepareSquareBanner(file: File): Promise<Prepared> {
+  return prepareSquareImage(file, BANNER_EDGE, "o banner");
 }

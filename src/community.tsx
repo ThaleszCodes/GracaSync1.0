@@ -570,7 +570,7 @@ export function Dove() {
 export const tabs: [string, string, typeof Church][] = [
   ["home", "Início", Church],
   ["church", "Igreja", Church],
-  ["events", "Eventos", CalendarDays],
+  ["events", "Encontros", CalendarDays],
   ["community", "Comunidade", Users],
   ["more", "Mais", MoreHorizontal],
 ];
@@ -906,7 +906,7 @@ export function HomeView({
     ["church", "Minha igreja", Church],
     ["ministries", "Quero servir", HeartHandshake],
     ["prayers", "Oração", HandHeart],
-    ["events", "Eventos", CalendarDays],
+    ["events", "Encontros", CalendarDays],
   ];
   return (
     <div className="family-home">
